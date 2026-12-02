@@ -58,6 +58,17 @@ tr.me{color:var(--red);font-weight:800}
 #track .dot{position:absolute;left:50%;width:16px;height:16px;margin:0 0 -8px -8px;border-radius:50%;border:2px solid rgba(6,28,42,.8)}
 #track .dot.me{width:22px;height:22px;margin:0 0 -11px -11px;border:3px solid #fff;z-index:2}
 #track .end{position:absolute;top:-24px;left:-8px;font-size:12px;font-weight:800;color:#10202b}
+#camStat{font-weight:700;line-height:1.25}
+.panel.wide{max-width:760px}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0}
+.tstat{background:#eef4f7;border-radius:14px;padding:8px 12px}
+.tstat b{display:block;font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums}
+.tstat small{font-size:13px;opacity:.75}
+.chart{width:100%;height:150px;display:block}
+.chart text{font:12px 'Baloo 2',sans-serif;fill:#5b6b75}
+h3{font-size:20px;margin:12px 0 4px}
+table.hist{font-size:14px;margin:4px 0}
+table.hist td{padding:4px}
 .keys{position:fixed;left:12px;bottom:12px;font-size:14px;background:rgba(6,28,42,.75);padding:6px 12px;border-radius:12px}
 </style>
 </head>
@@ -69,10 +80,14 @@ tr.me{color:var(--red);font-weight:800}
   <div class="chip"><small>Tempo</small><span id="hTime">0.0 s</span></div>
   <div class="chip"><small>Faltam</small><span id="hDist">200 m</span></div>
   <div class="chip"><small>Velocidade</small><span id="hSpd">0 km/h</span></div>
+  <div class="chip" id="mCad" hidden><small>Cadência</small><span id="hCad">–</span></div>
+  <div class="chip" id="mSym" hidden><small>Esq / Dir</small><span id="hSym">–</span></div>
+  <div class="chip" id="mRot" hidden><small>Rotação tronco</small><span id="hRot">–</span></div>
 </div>
 
 <div id="camBox" hidden>
-  <canvas id="camView" width="160" height="120"></canvas>
+  <canvas id="camView" width="320" height="240"></canvas>
+  <div class="row" id="camStat">A preparar a câmara…</div>
   <div class="row">Sensibilidade <input type="range" id="sens2" min="1" max="10" value="5"></div>
 </div>
 <div class="keys" id="keys" hidden>Teclado: ← / A remada esquerda · → / D remada direita</div>
@@ -117,6 +132,7 @@ tr.me{color:var(--red);font-weight:800}
     <h2 id="rTitle">Chegaste!</h2>
     <table id="rTable"></table>
     <p id="rNote"></p>
+    <div id="rTrain"></div>
     <div class="btns">
       <button id="bAgain">Correr outra vez</button>
       <button id="bMenu" class="alt">Menu</button>
@@ -3848,7 +3864,7 @@ function labelSprite(text,bg,fg,w=256){
 }
 /* --- pedras --- */
 let rocks=[],rockMeshes=[];
-const rockMat=new T.MeshLambertMaterial({color:0x7a828a,flatShading:true}),foamMat=new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.55});
+const rockMat=new T.MeshLambertMaterial({color:0x7a828a}),foamMat=new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.55});
 function makeRocks(LEN){
   rockMeshes.forEach(m=>scene.remove(m));rockMeshes=[];rocks=[];seed=11;
   if(!CURVY)return;  // na pista não há pedras
@@ -3864,7 +3880,7 @@ function makeRocks(LEN){
 /* --- cenário de cada prova (reconstruído quando muda a prova ou a distância) --- */
 let world=null,builtFor='';
 const trunkG=new T.CylinderGeometry(0.18,0.25,1.6,6),coneG=new T.ConeGeometry(1.6,4,7),ballG=new T.IcosahedronGeometry(1.8,0);
-const trunkM=new T.MeshLambertMaterial({color:0x6b4a2b}),pineMat=new T.MeshLambertMaterial({color:0x2d6b2a}),roundMat=new T.MeshLambertMaterial({color:0x3f8f35,flatShading:true});
+const trunkM=new T.MeshLambertMaterial({color:0x6b4a2b}),pineMat=new T.MeshLambertMaterial({color:0x2d6b2a}),roundMat=new T.MeshLambertMaterial({color:0x3f8f35});
 const buoyG=new T.SphereGeometry(0.14,10,8),buoyY=new T.MeshLambertMaterial({color:0xffd400}),buoyR=new T.MeshLambertMaterial({color:0xff3b2f});
 function instances(geo,mat,list,fn){const m=new T.InstancedMesh(geo,mat,Math.max(1,list.length));m.count=list.length;const o=new T.Object3D();
   list.forEach((t,i)=>{o.position.set(0,0,0);o.rotation.set(0,0,0);o.scale.set(1,1,1);fn(o,t);o.updateMatrix();m.setMatrixAt(i,o.matrix);});return m;}
@@ -4009,14 +4025,16 @@ function reset(){
   player=boats[0];raceT=0;lastSide=0;camA=player.a;
 }
 function bladePos(b,side){va.set(side*1.0,-0.6,0);b.v3.paddle.localToWorld(va);va.y=0.05;return va.clone();}
-function stroke(side){
-  if(state!=='race')return;
+function stroke(side,info){
+  if(state!=='race')return null;
   const p=player,now=raceT;
-  if(side===lastSide&&now-lastStrokeT<0.22)return;
+  if(side===lastSide&&now-lastStrokeT<0.22)return null;
   const power=(side===lastSide&&now-lastStrokeT<0.4)?35:70;
-  p.v+=power*(mode==='cam'?1.6:1)*Math.max(0,1-p.v/VMAX);p.a+=-side*0.1;p.st={side,t:0};
+  const q=info&&info.q?info.q:1;  // qualidade da remada (amplitude medida pela câmara)
+  p.v+=power*q*(mode==='cam'?1.6:1)*Math.max(0,1-p.v/VMAX);p.a+=-side*0.1;p.st={side,t:0};
   lastSide=side;lastStrokeT=now;flash[side<0?0:1]=1;
   setTimeout(()=>splashAt(bladePos(p,side),12),200);
+  const rec={t:now,side,src:info&&info.src||mode,amp:null,rot:null};if(sess)sess.strokes.push(rec);return rec;
 }
 
 /* ================= CÂMARA (deteção de movimento) ================= */
@@ -4025,8 +4043,7 @@ const pc=document.createElement('canvas');pc.width=160;pc.height=120;
 const pg=pc.getContext('2d',{willReadFrequently:true});
 let prev=null,eL=0,eR=0,armL=true,armR=true,lastL=0,lastR=0,noise=0,noiseN=0,flash=[0,0],camOn=false;
 const sens=()=>+$('sens2').value;
-function camFrame(now){
-  if(!camOn||video.readyState<2)return;
+function motionFrame(now){
   pg.save();pg.translate(160,0);pg.scale(-1,1);pg.drawImage(video,0,0,160,120);pg.restore();
   const img=pg.getImageData(0,0,160,120),d=img.data,gray=new Uint8Array(19200);
   for(let i=0;i<19200;i++)gray[i]=(d[i*4]*77+d[i*4+1]*150+d[i*4+2]*29)>>8;
@@ -4039,7 +4056,7 @@ function camFrame(now){
   if(eL<lo)armL=true;if(eR<lo)armR=true;
   if(armL&&eL>hi&&eL>eR*1.4&&now-lastL>250){armL=false;lastL=now;stroke(-1);}
   if(armR&&eR>hi&&eR>eL*1.4&&now-lastR>250){armR=false;lastR=now;stroke(1);}
-  vg.putImageData(img,0,0);
+  pg.putImageData(img,0,0);vg.setTransform(1,0,0,1,0,0);vg.drawImage(pc,0,0,320,240);vg.setTransform(2,0,0,2,0,0);
   [[0,eL,0],[100,eR,1]].forEach(([x0,e,k])=>{
     vg.fillStyle=flash[k]>0?'rgba(255,77,61,.35)':'rgba(255,255,255,.08)';vg.fillRect(x0,0,60,120);
     vg.strokeStyle='#fff';vg.lineWidth=1;vg.strokeRect(x0+.5,.5,59,119);
@@ -4047,10 +4064,152 @@ function camFrame(now){
     vg.fillStyle='#fff';vg.fillRect(x0+(k?50:0),118-110/1.6,10,2);
   });
   vg.font='bold 11px sans-serif';vg.fillStyle='#fff';vg.fillText('ESQ',20,12);vg.fillText('DIR',120,12);
+  vg.setTransform(1,0,0,1,0,0);
 }
+
+/* ================= DETEÇÃO DO CORPO (MediaPipe Pose) ================= */
+// Pontos usados: 11/12 ombros, 13/14 cotovelos, 15/16 pulsos, 23/24 ancas (lado do atleta).
+// A "pagaia" é a linha entre os pulsos: inclinada para a esquerda = remada à esquerda.
+let pose=null,poseState='off',poseSeen=-1e9,lastVT=-1,theta=0,poseRot=0,armP={'-1':true,'1':true},peakAmp=0,peakRot=0,lastTrig=0,prevAmp=35,curRec=null;
+const POSE_LINKS=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24]];
+const DEG=180/Math.PI;
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});}
+async function loadPose(){
+  if(poseState!=='off')return;
+  if(!/^(https?|app):$/.test(location.protocol)){poseState='nofile';return;}  // com dois cliques no ficheiro o navegador bloqueia
+  poseState='loading';
+  try{
+    await loadScript('vendor/mediapipe/vision_bundle.js');
+    const {FilesetResolver,PoseLandmarker}=window.MPVision;
+    const files=await FilesetResolver.forVisionTasks(new URL('vendor/mediapipe/wasm',location.href).href);
+    const opts=d=>({baseOptions:{modelAssetPath:new URL('vendor/mediapipe/pose_landmarker_lite.task',location.href).href,delegate:d},
+      runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:0.5,minPosePresenceConfidence:0.5,minTrackingConfidence:0.5});
+    try{pose=await PoseLandmarker.createFromOptions(files,opts('GPU'));}catch(e){pose=await PoseLandmarker.createFromOptions(files,opts('CPU'));}
+    poseState='ready';
+  }catch(e){console.warn('Deteção do corpo indisponível',e);poseState='fail';}
+}
+const seen=(lm,i)=>lm[i]&&(lm[i].visibility??1)>0.5;
+function poseStep(lm,wl,now){
+  const ar=(video.videoWidth/video.videoHeight)||4/3;
+  const L=lm[15],R=lm[16];
+  // ângulo da "pagaia" (graus): positivo quando o pulso esquerdo está mais baixo
+  theta=Math.atan2(L.y-R.y,Math.max(0.05,Math.abs(L.x-R.x)*ar))*DEG;
+  // rotação do tronco: diferença de profundidade entre os ombros (coordenadas em metros)
+  if(wl&&wl[11]&&wl[12])poseRot=Math.abs(Math.atan2(wl[11].z-wl[12].z,Math.abs(wl[11].x-wl[12].x)||1e-3))*DEG;
+  peakAmp=Math.max(peakAmp,Math.abs(theta));peakRot=Math.max(peakRot,poseRot);
+  const T=32-sens()*2.4;                 // limiar: sensibilidade 5 = 20°
+  if(Math.abs(theta)<T*0.45)armP[-1]=armP[1]=true;
+  const side=theta>T?-1:theta<-T?1:0;
+  if(side&&armP[side]&&now-lastTrig>220){
+    armP[side]=false;armP[-side]=true;lastTrig=now;
+    if(curRec){curRec.amp=Math.round(peakAmp);curRec.rot=Math.round(peakRot);prevAmp=peakAmp;}
+    const q=Math.min(1.25,Math.max(0.7,prevAmp/35));   // remadas mais amplas valem mais
+    curRec=stroke(side,{q,src:'pose'});
+    peakAmp=Math.abs(theta);peakRot=poseRot;
+  }
+}
+function drawPose(lm){
+  const W=320,H=240;
+  vg.save();vg.translate(W,0);vg.scale(-1,1);vg.drawImage(video,0,0,W,H);vg.restore();
+  const P=i=>[(1-lm[i].x)*W,lm[i].y*H];
+  vg.lineWidth=3;vg.lineCap='round';vg.strokeStyle='rgba(255,255,255,.9)';
+  for(const [a,b] of POSE_LINKS)if(seen(lm,a)&&seen(lm,b)){const [x1,y1]=P(a),[x2,y2]=P(b);vg.beginPath();vg.moveTo(x1,y1);vg.lineTo(x2,y2);vg.stroke();}
+  if(seen(lm,15)&&seen(lm,16)){
+    const [x1,y1]=P(15),[x2,y2]=P(16),dx=x2-x1,dy=y2-y1;
+    vg.strokeStyle='#ffcf33';vg.lineWidth=5;vg.beginPath();vg.moveTo(x1-dx*0.45,y1-dy*0.45);vg.lineTo(x2+dx*0.45,y2+dy*0.45);vg.stroke();
+    vg.fillStyle='#ff4d3d';for(const [x,y] of [[x1,y1],[x2,y2]]){vg.beginPath();vg.arc(x,y,6,0,7);vg.fill();}
+  }
+  // medidor do ângulo da pagaia
+  const T=32-sens()*2.4,mx=v=>W/2-Math.max(-45,Math.min(45,v))/45*(W/2-14);
+  vg.fillStyle='rgba(6,28,42,.75)';vg.fillRect(0,H-26,W,26);
+  vg.fillStyle='rgba(255,255,255,.25)';vg.fillRect(mx(T),H-18,mx(-T)-mx(T),10);
+  vg.fillStyle=flash[0]>0?'#ff4d3d':'#7fd3ff';vg.fillRect(4,H-18,mx(T)-4,10);
+  vg.fillStyle=flash[1]>0?'#ff4d3d':'#7fd3ff';vg.fillRect(mx(-T),H-18,W-4-mx(-T),10);
+  vg.fillStyle='#fff';vg.fillRect(mx(theta)-2,H-24,4,22);
+  vg.font='bold 12px sans-serif';vg.fillText('ESQ',8,H-30);vg.fillText('DIR',W-34,H-30);
+}
+function camFrame(now){
+  if(!camOn||video.readyState<2)return;
+  let st;
+  if(pose){
+    if(video.currentTime!==lastVT){
+      lastVT=video.currentTime;let r=null;
+      try{r=pose.detectForVideo(video,now);}catch(e){}
+      const lm=r&&r.landmarks&&r.landmarks[0],wl=r&&r.worldLandmarks&&r.worldLandmarks[0];
+      if(lm&&seen(lm,11)&&seen(lm,12)&&seen(lm,15)&&seen(lm,16)){poseSeen=now;poseStep(lm,wl,now);drawPose(lm);}
+    }
+    if(now-poseSeen<1200)st='✓ Corpo detetado: deteção avançada';
+    else{motionFrame(now);st='Não te vejo bem: afasta-te e mostra os dois braços (a usar o modo simples)';}
+  }else{
+    motionFrame(now);
+    st=poseState==='loading'?'A carregar a deteção do corpo…':poseState==='nofile'?'Modo simples. Para a deteção avançada abre pelo site ou pelo .exe':'Modo simples (deteção de movimento)';
+  }
+  if($('camStat').textContent!==st)$('camStat').textContent=st;
+}
+
+/* ================= DADOS DO TREINO ================= */
+let sess=null;
+function liveMetrics(){
+  if(!sess)return null;
+  const S=sess.strokes,n=S.length;if(n<3)return null;
+  const rec=S.filter(r=>raceT-r.t<12);
+  const cad=rec.length>=3?(rec.length-1)*60/Math.max(0.5,rec[rec.length-1].t-rec[0].t):0;
+  const l=S.filter(r=>r.side<0).length;
+  const rots=S.filter(r=>r.rot!=null).slice(-10).map(r=>r.rot);
+  return {cad,left:Math.round(l/n*100),rot:rots.length?rots.reduce((a,b)=>a+b,0)/rots.length:null};
+}
+function summary(){
+  const S=sess.strokes,T=player.fin||raceT,n=S.length;if(!n)return null;
+  const L=S.filter(r=>r.side<0),R=S.filter(r=>r.side>0);
+  const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+  let best=0;for(let i=0;i<n;i++){let j=i;while(j+1<n&&S[j+1].t-S[i].t<=10)j++;if(j-i>=3)best=Math.max(best,(j-i)*60/Math.max(1,S[j].t-S[i].t));}
+  const ampL=avg(L.filter(r=>r.amp!=null).map(r=>r.amp)),ampR=avg(R.filter(r=>r.amp!=null).map(r=>r.amp));
+  // cadência ao longo da prova (10 partes)
+  const parts=[];for(let k=0;k<10;k++){const a=T*k/10,b=T*(k+1)/10;parts.push(S.filter(r=>r.t>=a&&r.t<b).length*60/Math.max(0.1,b-a));}
+  return {n,T,cad:n*60/T,best,left:Math.round(L.length/n*100),ampL,ampR,rot:avg(S.filter(r=>r.rot!=null).map(r=>r.rot)),parts,pose:S.some(r=>r.src==='pose')};
+}
+function chartSVG(parts){
+  const W=Math.round(Math.max(300,Math.min(700,innerWidth-80))),H=150,m={l:36,r:10,t:10,b:24},mx=Math.max(20,...parts)*1.1;
+  const X=i=>m.l+(W-m.l-m.r)*(i+0.5)/parts.length,Y=v=>H-m.b-(H-m.t-m.b)*v/mx;
+  const ticks=[0,Math.round(mx/2/10)*10,Math.floor(mx/10)*10];
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}">`+
+    ticks.map(v=>`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#dde6eb"/><text x="${m.l-6}" y="${Y(v)+4}" text-anchor="end">${v}</text>`).join('')+
+    `<polyline fill="none" stroke="#ff4d3d" stroke-width="3" points="${parts.map((v,i)=>X(i)+','+Y(v)).join(' ')}"/>`+
+    parts.map((v,i)=>`<circle cx="${X(i)}" cy="${Y(v)}" r="4" fill="#ff4d3d"/>`).join('')+
+    `<text x="${m.l}" y="${H-6}">Partida</text><text x="${W-m.r}" y="${H-6}" text-anchor="end">Meta</text></svg>`;
+}
+function showTraining(pos){
+  const box=$('rTrain'),sm=sess&&summary();
+  $('results').firstElementChild.classList.toggle('wide',!!sm);
+  if(!sm){box.innerHTML='';return;}
+  const f0=v=>v==null?'–':Math.round(v);
+  const stat=(v,l)=>`<div class="tstat"><b>${v}</b><small>${l}</small></div>`;
+  let html='<h3>O teu treino</h3><div class="tgrid">'+
+    stat(sm.n,'remadas')+stat(f0(sm.cad)+'/min','cadência média')+stat(f0(sm.best)+'/min','cadência máxima')+
+    stat(sm.left+' / '+(100-sm.left),'esquerda / direita (%)')+
+    (sm.pose?stat(f0(sm.ampL)+'° / '+f0(sm.ampR)+'°','amplitude esq / dir')+stat(f0(sm.rot)+'°','rotação do tronco'):'')+
+    '</div><h3>Cadência ao longo da prova (remadas/min)</h3>'+chartSVG(sm.parts);
+  if(!sm.pose&&mode==='cam')html+='<p class="note">A amplitude e a rotação só aparecem com a deteção avançada do corpo.</p>';
+  // histórico
+  let hist=[];try{hist=JSON.parse(localStorage.getItem('pagaia-treinos')||'[]');}catch(e){}
+  hist.unshift({d:new Date().toISOString(),prova:TYPE,dist:LEN/PX_M,t:sm.T,pos,cad:Math.round(sm.cad),left:sm.left,rot:sm.rot==null?null:Math.round(sm.rot),modo:mode});
+  hist=hist.slice(0,30);try{localStorage.setItem('pagaia-treinos',JSON.stringify(hist));}catch(e){}
+  html+='<h3>Últimos treinos</h3><div style="overflow-x:auto"><table class="hist">'+hist.slice(0,5).map(h=>
+    `<tr><td>${new Date(h.d).toLocaleDateString('pt-PT')}</td><td>${h.prova==='fundo'?'Fundo':'Pista'} ${fmtD(h.dist)}</td><td>${fmtT(h.t)}</td><td>${h.cad}/min</td><td>${h.pos}º</td></tr>`).join('')+'</table></div>'+
+    '<div class="btns"><button class="alt" id="bCsv">Exportar treino (CSV)</button></div>';
+  box.innerHTML=html;
+  $('bCsv').onclick=()=>{
+    const rows=[['tempo_s','lado','amplitude_graus','rotacao_graus','origem']].concat(sess.strokes.map(r=>[r.t.toFixed(2),r.side<0?'esquerda':'direita',r.amp??'',r.rot??'',r.src]));
+    const head=`# Pagaia Cam 3D;${TYPE==='fundo'?'Fundo':'Pista'} ${fmtD(LEN/PX_M)};tempo ${fmtT(sm.T)};cadencia media ${Math.round(sm.cad)}/min;esq ${sm.left}%\n`;
+    const csv=head+rows.map(r=>r.join(';')).join('\n');
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));
+    a.download=`treino-${new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')}.csv`;document.body.appendChild(a);a.click();a.remove();
+  };
+}
+
 async function startCam(){
   try{const s=await navigator.mediaDevices.getUserMedia({video:{width:320,height:240,facingMode:'user'},audio:false});
-    video.srcObject=s;await video.play();camOn=true;return true;
+    video.srcObject=s;await video.play();camOn=true;loadPose();return true;
   }catch(e){$('msg').textContent='Não consegui abrir a câmara ('+(e.name||'erro')+'). Dá permissão ao navegador ou joga com teclado.';return false;}
 }
 
@@ -4058,7 +4217,8 @@ async function startCam(){
 function startRace(m){
   mode=m;reset();$('menu').hidden=true;$('results').hidden=true;$('hud').hidden=false;
   $('camBox').hidden=mode!=='cam';$('keys').hidden=mode==='cam';
-  noise=0;noiseN=0;state='count';count=3.99;
+  noise=0;noiseN=0;state='count';count=3.99;sess={strokes:[]};curRec=null;prevAmp=35;
+  ['mCad','mSym','mRot'].forEach(id=>$(id).hidden=true);
   setView(false);$('bView').hidden=false;$('track').hidden=false;dots[0].style.background=$('optCol').value;
 }
 function rockGap(b,r){ // vetor do ponto mais próximo do eixo do barco (proa-popa) até à pedra
@@ -4130,6 +4290,9 @@ function update(dt,time){
     $('hTime').textContent=fmtT(player.fin??raceT).replace(/(\.\d)\d s$/,'$1 s');
     const left=Math.max(0,(LEN-player.y)/PX_M);$('hDist').textContent=left>=1000?(left/1000).toLocaleString('pt-PT',{minimumFractionDigits:2,maximumFractionDigits:2})+' km':Math.ceil(left)+' m';
     $('hSpd').textContent=Math.round(player.v/PX_M*3.6)+' km/h';
+    const lm=liveMetrics();
+    if(lm){$('mCad').hidden=false;$('mSym').hidden=false;$('hCad').textContent=lm.cad?Math.round(lm.cad)+'/min':'–';$('hSym').textContent=lm.left+' / '+(100-lm.left);
+      $('mRot').hidden=lm.rot==null;if(lm.rot!=null)$('hRot').textContent=Math.round(lm.rot)+'°';}
     boats.forEach((b,i)=>dots[i].style.bottom=(Math.max(0,Math.min(1,b.y/LEN))*100)+'%');
   }
 }
@@ -4141,7 +4304,9 @@ function showResults(){
   $('rTable').innerHTML=order.map((b,i)=>`<tr class="${b===player?'me':''}"><td>${i+1}º ${b.name}</td><td>${fmtT(est(b))}</td></tr>`).join('');
   const key=recKey(TYPE,LEN);
   try{const best=+localStorage.getItem(key)||null;if(!best||player.fin<best){localStorage.setItem(key,player.fin);$('rNote').textContent=best?'Novo recorde pessoal!':'Primeiro recorde guardado.';}else $('rNote').textContent='O teu recorde: '+fmtT(best);}catch(e){$('rNote').textContent='';}
-  $('results').hidden=false;$('hud').hidden=true;$('bView').hidden=true;$('track').hidden=true;setView(false);
+  if(curRec){curRec.amp=Math.round(peakAmp);curRec.rot=Math.round(peakRot);curRec=null;}
+  showTraining(pos);
+  $('results').hidden=false;$('hud').hidden=true;$('camBox').hidden=true;$('bView').hidden=true;$('track').hidden=true;setView(false);
 }
 
 reset();

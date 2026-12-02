@@ -2,3 +2,5 @@ node_modules/
 desktop/dist/
 desktop/index.html
 *.exe
+desktop/vendor/
+_test.html

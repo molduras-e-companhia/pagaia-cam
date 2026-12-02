@@ -26,7 +26,18 @@ Tecla **V** (ou botão *Ver adversários*): vista de cima com todos os barcos.
 | **Pista** | 200 m, 500 m, 1000 m | Sempre a direito, água parada, uma pista por barco marcada com boias (vermelhas nos últimos 50 m), bancada na meta |
 | **Fundo** | 2 km, 4 km, 6 km | Rio com curvas e pedras, placas a cada 500 m |
 
-## Opções
+## Modo treino (deteção do corpo)
+
+Com a câmara, o jogo usa o **MediaPipe Pose** (Google) para encontrar ombros, cotovelos, pulsos e ancas.
+A linha entre os pulsos é a "pagaia": quando inclina para um lado, conta uma remada desse lado.
+
+- **Ao vivo:** cadência (remadas/min), equilíbrio esquerda/direita e rotação do tronco
+- **No fim da prova:** remadas, cadência média e máxima, equilíbrio, amplitude por lado, rotação do tronco, gráfico da cadência ao longo da prova e histórico dos últimos treinos
+- **Exportar:** botão *Exportar treino (CSV)*, abre no Excel (cada remada com tempo, lado, amplitude e rotação)
+
+A deteção avançada funciona pelo site (GitHub Pages) e pelo `.exe`. Se abrires o `index.html` com dois cliques, o navegador bloqueia-a e o jogo usa o modo simples (deteção de movimento).
+Remadas mais amplas dão mais velocidade ao barco.
+
 
 - Adversários: Fácil, Normal, Difícil, Campeão
 - Cor do kayak e modelo 3D próprio (ficheiro `.glb`)
@@ -41,6 +52,7 @@ Tecla **V** (ou botão *Ver adversários*): vista de cima com todos os barcos.
 | `desktop/` | O necessário para criar o `.exe` para Windows (Electron) |
 | `download/` | O `.exe` pronto a descarregar |
 | `manifest.json`, `sw.js`, `icon-*.png` | O que torna o jogo instalável no telemóvel |
+| `vendor/mediapipe/` | Deteção do corpo (MediaPipe, licença Apache-2.0) |
 
 ## Criar o `.exe` de novo
 
