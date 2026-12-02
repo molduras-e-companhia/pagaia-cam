@@ -69,6 +69,10 @@ tr.me{color:var(--red);font-weight:800}
 h3{font-size:20px;margin:12px 0 4px}
 table.hist{font-size:14px;margin:4px 0}
 table.hist td{padding:4px}
+.zbar{display:flex;height:22px;border-radius:8px;overflow:hidden;margin:6px 0 2px}
+.zbar span{display:block;height:100%}
+.zleg{display:flex;flex-wrap:wrap;gap:10px;font-size:13px}
+.zleg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px}
 .keys{position:fixed;left:12px;bottom:12px;font-size:14px;background:rgba(6,28,42,.75);padding:6px 12px;border-radius:12px}
 </style>
 </head>
@@ -80,6 +84,8 @@ table.hist td{padding:4px}
   <div class="chip"><small>Tempo</small><span id="hTime">0.0 s</span></div>
   <div class="chip"><small>Faltam</small><span id="hDist">200 m</span></div>
   <div class="chip"><small>Velocidade</small><span id="hSpd">0 km/h</span></div>
+  <div class="chip" id="mHr" hidden><small>Freq. cardíaca</small><span id="hHr">–</span></div>
+  <div class="chip" id="mW" hidden><small>Potência · ritmo</small><span id="hW">–</span></div>
   <div class="chip" id="mCad" hidden><small>Cadência</small><span id="hCad">–</span></div>
   <div class="chip" id="mSym" hidden><small>Esq / Dir</small><span id="hSym">–</span></div>
   <div class="chip" id="mRot" hidden><small>Rotação tronco</small><span id="hRot">–</span></div>
@@ -118,10 +124,23 @@ table.hist td{padding:4px}
       <label class="inline"><input type="checkbox" id="optFlip"> Virar o modelo 180° (se a proa ficar para trás)</label>
       <p id="glbMsg" class="note"></p>
     </details>
+    <details id="sens">
+      <summary>Sensores Bluetooth (relógio e RowErg)</summary>
+      <p id="btNo" class="err" hidden>Este navegador não tem Bluetooth. Usa o Chrome ou o Edge, no PC ou no Android (no iPhone não funciona).</p>
+      <div class="opts">
+        <label>FC máxima (para as zonas)<input type="number" id="hrMax" min="120" max="230" value="190" style="font:inherit;font-size:16px;padding:6px;border-radius:10px;border:2px solid #c9d6de"></label>
+      </div>
+      <div class="btns">
+        <button class="alt" id="bHr">Ligar relógio (frequência cardíaca)</button>
+        <button class="alt" id="bErg">Ligar RowErg (PM5)</button>
+      </div>
+      <p class="note" id="btStat">No Garmin: Definições › Sensores e acessórios (ou menu de atalhos) › Transmitir frequência cardíaca. Na RowErg: liga o monitor PM5 e escolhe Ligar › Bluetooth.</p>
+    </details>
     <p id="msg" class="err"></p>
     <div class="btns">
       <button id="bCam">Jogar com câmara</button>
       <button id="bKey" class="alt">Jogar com teclado</button>
+      <button id="bErgPlay" hidden>Jogar com RowErg</button>
     </div>
     <p class="note" id="best"></p>
   </div>
@@ -4012,7 +4031,8 @@ function setView(on){viewAll=on;views[0].label.visible=on;const k=matchMedia('(p
 const VMAX=300,DECAY=-Math.log(0.55);
 // tempos-alvo (s) nos 200 m por nível. Com câmara rema-se mais devagar, por isso os alvos são outros.
 // Os 3 adversários ficam à volta do alvo (7% mais lento, igual, 5% mais rápido).
-const TARGET={key:[50,43,40,37.5],cam:[60,52,48,45.5]},SPREAD=[1.07,1.0,0.95];
+// erg: 48 s nos 200 m = ritmo 2:00/500 m
+const TARGET={key:[50,43,40,37.5],cam:[60,52,48,45.5],erg:[56,48,43,40]},SPREAD=[1.07,1.0,0.95];
 function aiRate(i){
   const T=(TARGET[mode][diff]*SPREAD[i-1]*(0.98+Math.random()*0.04)-2.5)*LEN/8000; // 2,5 s de arranque
   const v=Math.min(VMAX*0.95,LEN/T-15);return DECAY*v/(60*(1-v/VMAX));
@@ -4028,13 +4048,13 @@ function bladePos(b,side){va.set(side*1.0,-0.6,0);b.v3.paddle.localToWorld(va);v
 function stroke(side,info){
   if(state!=='race')return null;
   const p=player,now=raceT;
-  if(side===lastSide&&now-lastStrokeT<0.22)return null;
+  if(side===lastSide&&now-lastStrokeT<0.22&&!(info&&info.src==='erg'))return null;
   const power=(side===lastSide&&now-lastStrokeT<0.4)?35:70;
   const q=info&&info.q?info.q:1;  // qualidade da remada (amplitude medida pela câmara)
-  p.v+=power*q*(mode==='cam'?1.6:1)*Math.max(0,1-p.v/VMAX);p.a+=-side*0.1;p.st={side,t:0};
+  if(mode!=='erg')p.v+=power*q*(mode==='cam'?1.6:1)*Math.max(0,1-p.v/VMAX);p.a+=-side*0.1;p.st={side,t:0};
   lastSide=side;lastStrokeT=now;flash[side<0?0:1]=1;
   setTimeout(()=>splashAt(bladePos(p,side),12),200);
-  const rec={t:now,side,src:info&&info.src||mode,amp:null,rot:null};if(sess)sess.strokes.push(rec);return rec;
+  const rec={t:now,side,src:info&&info.src||mode,amp:null,rot:null,hr:bt.hr||null,w:info&&info.w||null,spm:info&&info.spm||null};if(sess)sess.strokes.push(rec);return rec;
 }
 
 /* ================= CÂMARA (deteção de movimento) ================= */
@@ -4147,6 +4167,54 @@ function camFrame(now){
   if($('camStat').textContent!==st)$('camStat').textContent=st;
 }
 
+/* ================= SENSORES BLUETOOTH ================= */
+// Frequência cardíaca: serviço padrão "heart_rate" (Garmin com "Transmitir FC").
+// RowErg: monitor Concept2 PM5, segundo a especificação "PM5 Bluetooth Smart Interface" da Concept2.
+const C2=n=>`ce06${n}-43e5-11e4-916c-0800200c9a66`;
+const bt={hr:null,hrAt:0,hrDev:null,erg:null,ergAt:0,ergV:0,ergW:0,ergSpm:0,ergPace:0,ergStrokes:-1};
+const u16=(d,i)=>d.getUint8(i)|(d.getUint8(i+1)<<8);
+function parseHR(d){const f=d.getUint8(0);return f&1?u16(d,1):d.getUint8(1);}
+// CE060032: 3-4 velocidade (0,001 m/s), 5 cadência, 6 FC (255 = sem cinta), 7-8 ritmo atual (0,01 s/500 m)
+function parseC2Status1(d){return {v:u16(d,3)/1000,spm:d.getUint8(5),hr:d.getUint8(6),pace:u16(d,7)/100};}
+// CE060036: 3-4 potência da remada (W), 7-8 número de remadas
+function parseC2Stroke2(d){return {w:u16(d,3),n:u16(d,7)};}
+function hrZone(h){const m=+$('hrMax').value||190,r=h/m;return r<0.6?1:r<0.7?2:r<0.8?3:r<0.9?4:5;}
+const ZCOL=['#9aa7b0','#3fa7d6','#3ed17a','#ffb020','#ff4d3d'];
+function btMsg(t){$('btStat').textContent=t;}
+async function connectHR(){
+  try{
+    const dev=await navigator.bluetooth.requestDevice({filters:[{services:['heart_rate']}]});
+    btMsg('A ligar a '+(dev.name||'relógio')+'…');
+    const srv=await dev.gatt.connect();const ch=await (await srv.getPrimaryService('heart_rate')).getCharacteristic('heart_rate_measurement');
+    ch.addEventListener('characteristicvaluechanged',e=>{bt.hr=parseHR(e.target.value);bt.hrAt=performance.now();});
+    await ch.startNotifications();bt.hrDev=dev;
+    dev.addEventListener('gattserverdisconnected',()=>{bt.hrDev=null;bt.hr=null;$('bHr').textContent='Ligar relógio (frequência cardíaca)';btMsg('O relógio desligou-se.');});
+    $('bHr').textContent='✓ '+(dev.name||'Relógio')+' ligado';btMsg('Relógio ligado. A frequência cardíaca aparece no painel durante a prova.');
+  }catch(e){if(e.name!=='NotFoundError')btMsg('Não consegui ligar o relógio ('+e.name+'). Confirma que a transmissão da FC está ativa.');}
+}
+async function connectErg(){
+  try{
+    const dev=await navigator.bluetooth.requestDevice({filters:[{services:[C2('0000')]},{namePrefix:'PM5'}],optionalServices:[C2('0030'),C2('0000')]});
+    btMsg('A ligar a '+(dev.name||'PM5')+'…');
+    const srv=await dev.gatt.connect(),row=await srv.getPrimaryService(C2('0030'));
+    const s1=await row.getCharacteristic(C2('0032'));
+    s1.addEventListener('characteristicvaluechanged',e=>{const r=parseC2Status1(e.target.value);bt.ergV=r.v;bt.ergSpm=r.spm;bt.ergPace=r.pace;bt.ergAt=performance.now();if(r.hr&&r.hr<255){bt.hr=r.hr;bt.hrAt=bt.ergAt;}});
+    await s1.startNotifications();
+    try{const s2=await row.getCharacteristic(C2('0036'));
+      s2.addEventListener('characteristicvaluechanged',e=>{const r=parseC2Stroke2(e.target.value);bt.ergW=r.w;
+        if(bt.ergStrokes>=0&&r.n>bt.ergStrokes&&mode==='erg')ergStroke(r.w);bt.ergStrokes=r.n;});
+      await s2.startNotifications();}catch(e){}
+    bt.erg=dev;$('bErgPlay').hidden=false;
+    dev.addEventListener('gattserverdisconnected',()=>{bt.erg=null;$('bErgPlay').hidden=true;$('bErg').textContent='Ligar RowErg (PM5)';btMsg('A RowErg desligou-se.');});
+    $('bErg').textContent='✓ '+(dev.name||'PM5')+' ligado';btMsg('RowErg ligada. Carrega em "Jogar com RowErg" e começa a remar.');
+  }catch(e){if(e.name!=='NotFoundError')btMsg('Não consegui ligar a RowErg ('+e.name+'). Confirma que o monitor é um PM5 e que está em modo Bluetooth.');}
+}
+let ergSide=1;
+function ergStroke(w){ergSide=-ergSide;stroke(ergSide,{src:'erg',w,spm:bt.ergSpm});}
+const fmtPace=p=>p?Math.floor(p/60)+':'+String(Math.round(p%60)).padStart(2,'0'):'–';
+if(navigator.bluetooth){$('bHr').onclick=connectHR;$('bErg').onclick=connectErg;}
+else{$('btNo').hidden=false;$('bHr').disabled=$('bErg').disabled=true;}
+
 /* ================= DADOS DO TREINO ================= */
 let sess=null;
 function liveMetrics(){
@@ -4166,7 +4234,10 @@ function summary(){
   const ampL=avg(L.filter(r=>r.amp!=null).map(r=>r.amp)),ampR=avg(R.filter(r=>r.amp!=null).map(r=>r.amp));
   // cadência ao longo da prova (10 partes)
   const parts=[];for(let k=0;k<10;k++){const a=T*k/10,b=T*(k+1)/10;parts.push(S.filter(r=>r.t>=a&&r.t<b).length*60/Math.max(0.1,b-a));}
-  return {n,T,cad:n*60/T,best,left:Math.round(L.length/n*100),ampL,ampR,rot:avg(S.filter(r=>r.rot!=null).map(r=>r.rot)),parts,pose:S.some(r=>r.src==='pose')};
+  const hrs=(sess.hr||[]).map(h=>h.hr),zones=[0,0,0,0,0];hrs.forEach(h=>zones[hrZone(h)-1]++);
+  const ws=S.filter(r=>r.w).map(r=>r.w),spms=S.filter(r=>r.spm).map(r=>r.spm);
+  const hr=hrs.length?{avg:avg(hrs),max:Math.max(...hrs),zones}:null,erg=ws.length?{w:avg(ws),wmax:Math.max(...ws),spm:avg(spms),pace:500/((LEN/PX_M)/T)}:null;
+  return {hr,erg,n,T,cad:n*60/T,best,left:Math.round(L.length/n*100),ampL,ampR,rot:avg(S.filter(r=>r.rot!=null).map(r=>r.rot)),parts,pose:S.some(r=>r.src==='pose')};
 }
 function chartSVG(parts){
   const W=Math.round(Math.max(300,Math.min(700,innerWidth-80))),H=150,m={l:36,r:10,t:10,b:24},mx=Math.max(20,...parts)*1.1;
@@ -4186,20 +4257,25 @@ function showTraining(pos){
   const stat=(v,l)=>`<div class="tstat"><b>${v}</b><small>${l}</small></div>`;
   let html='<h3>O teu treino</h3><div class="tgrid">'+
     stat(sm.n,'remadas')+stat(f0(sm.cad)+'/min','cadência média')+stat(f0(sm.best)+'/min','cadência máxima')+
-    stat(sm.left+' / '+(100-sm.left),'esquerda / direita (%)')+
+    (mode!=='erg'?stat(sm.left+' / '+(100-sm.left),'esquerda / direita (%)'):'')+
     (sm.pose?stat(f0(sm.ampL)+'° / '+f0(sm.ampR)+'°','amplitude esq / dir')+stat(f0(sm.rot)+'°','rotação do tronco'):'')+
     '</div><h3>Cadência ao longo da prova (remadas/min)</h3>'+chartSVG(sm.parts);
   if(!sm.pose&&mode==='cam')html+='<p class="note">A amplitude e a rotação só aparecem com a deteção avançada do corpo.</p>';
+  if(sm.erg)html+='<h3>RowErg</h3><div class="tgrid">'+stat(f0(sm.erg.w)+' W','potência média')+stat(f0(sm.erg.wmax)+' W','potência máxima')+stat(f0(sm.erg.spm)+'/min','cadência (PM5)')+stat(fmtPace(sm.erg.pace),'ritmo médio /500 m')+'</div>';
+  if(sm.hr){const tot=sm.hr.zones.reduce((a,b)=>a+b,0)||1;
+    html+='<h3>Frequência cardíaca</h3><div class="tgrid">'+stat(f0(sm.hr.avg),'média (bpm)')+stat(sm.hr.max,'máxima (bpm)')+'</div>'+
+      '<div class="zbar">'+sm.hr.zones.map((z,i)=>z?`<span style="width:${z/tot*100}%;background:${ZCOL[i]}"></span>`:'').join('')+'</div>'+
+      '<div class="zleg">'+sm.hr.zones.map((z,i)=>`<span><i style="background:${ZCOL[i]}"></i>Z${i+1} ${Math.round(z/tot*100)}%</span>`).join('')+'</div>';}
   // histórico
   let hist=[];try{hist=JSON.parse(localStorage.getItem('pagaia-treinos')||'[]');}catch(e){}
-  hist.unshift({d:new Date().toISOString(),prova:TYPE,dist:LEN/PX_M,t:sm.T,pos,cad:Math.round(sm.cad),left:sm.left,rot:sm.rot==null?null:Math.round(sm.rot),modo:mode});
+  hist.unshift({d:new Date().toISOString(),prova:TYPE,dist:LEN/PX_M,t:sm.T,pos,cad:Math.round(sm.cad),fc:sm.hr?Math.round(sm.hr.avg):null,w:sm.erg?Math.round(sm.erg.w):null,left:sm.left,rot:sm.rot==null?null:Math.round(sm.rot),modo:mode});
   hist=hist.slice(0,30);try{localStorage.setItem('pagaia-treinos',JSON.stringify(hist));}catch(e){}
   html+='<h3>Últimos treinos</h3><div style="overflow-x:auto"><table class="hist">'+hist.slice(0,5).map(h=>
-    `<tr><td>${new Date(h.d).toLocaleDateString('pt-PT')}</td><td>${h.prova==='fundo'?'Fundo':'Pista'} ${fmtD(h.dist)}</td><td>${fmtT(h.t)}</td><td>${h.cad}/min</td><td>${h.pos}º</td></tr>`).join('')+'</table></div>'+
+    `<tr><td>${new Date(h.d).toLocaleDateString('pt-PT')}</td><td>${h.prova==='fundo'?'Fundo':'Pista'} ${fmtD(h.dist)}</td><td>${fmtT(h.t)}</td><td>${h.cad}/min</td><td>${h.fc?h.fc+' bpm':''}</td><td>${h.w?h.w+' W':''}</td><td>${h.pos}º</td></tr>`).join('')+'</table></div>'+
     '<div class="btns"><button class="alt" id="bCsv">Exportar treino (CSV)</button></div>';
   box.innerHTML=html;
   $('bCsv').onclick=()=>{
-    const rows=[['tempo_s','lado','amplitude_graus','rotacao_graus','origem']].concat(sess.strokes.map(r=>[r.t.toFixed(2),r.side<0?'esquerda':'direita',r.amp??'',r.rot??'',r.src]));
+    const rows=[['tempo_s','lado','amplitude_graus','rotacao_graus','fc_bpm','potencia_w','cadencia_pm5','origem']].concat(sess.strokes.map(r=>[r.t.toFixed(2),r.src==='erg'?'':(r.side<0?'esquerda':'direita'),r.amp??'',r.rot??'',r.hr??'',r.w??'',r.spm??'',r.src]));
     const head=`# Pagaia Cam 3D;${TYPE==='fundo'?'Fundo':'Pista'} ${fmtD(LEN/PX_M)};tempo ${fmtT(sm.T)};cadencia media ${Math.round(sm.cad)}/min;esq ${sm.left}%\n`;
     const csv=head+rows.map(r=>r.join(';')).join('\n');
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));
@@ -4216,9 +4292,9 @@ async function startCam(){
 /* ================= CICLO ================= */
 function startRace(m){
   mode=m;reset();$('menu').hidden=true;$('results').hidden=true;$('hud').hidden=false;
-  $('camBox').hidden=mode!=='cam';$('keys').hidden=mode==='cam';
-  noise=0;noiseN=0;state='count';count=3.99;sess={strokes:[]};curRec=null;prevAmp=35;
-  ['mCad','mSym','mRot'].forEach(id=>$(id).hidden=true);
+  $('camBox').hidden=mode!=='cam';$('keys').hidden=mode!=='key';
+  noise=0;noiseN=0;state='count';count=3.99;sess={strokes:[],hr:[]};curRec=null;prevAmp=35;
+  ['mCad','mSym','mRot','mHr','mW'].forEach(id=>$(id).hidden=true);$('mHr').style.background='';
   setView(false);$('bView').hidden=false;$('track').hidden=false;dots[0].style.background=$('optCol').value;
 }
 function rockGap(b,r){ // vetor do ponto mais próximo do eixo do barco (proa-popa) até à pedra
@@ -4241,8 +4317,16 @@ function update(dt,time){
         const want=Math.atan2(tX-b.x,300);b.a+=(want-b.a)*Math.min(1,dt*2.5);
       }
       if(b.fin)b.v*=Math.pow(0.3,dt);
+      if(!b.ai&&mode==='erg'){
+        // RowErg: velocidade real do monitor PM5; direção automática (segue a pista e desvia das pedras)
+        const fresh=performance.now()-bt.ergAt<3000,tv=fresh&&!b.fin?Math.max(0,bt.ergV*PX_M-15):0;
+        b.v+=(tv-b.v)*Math.min(1,dt*2);
+        let tX=cx(b.y+300)+b.lane;for(const r of rocks)if(r.y>b.y&&r.y-b.y<600&&Math.abs(r.x-tX)<r.r+60)tX+=r.x<tX?r.r+70:-(r.r+70);
+        b.a+=(Math.atan2(tX-b.x,300)-b.a)*Math.min(1,dt*2.5);
+      }else{
       if(!b.ai){const help=[1.4,0.7,0.35,0.2][diff];b.a+=(dir(b.y)-b.a)*Math.min(1,dt*help);}
       b.v*=Math.pow(0.55,dt);
+      }
       const y0=b.y;
       b.y+=(b.v*Math.cos(b.a)+15)*dt;b.x+=b.v*Math.sin(b.a)*dt;
       const off=b.x-cx(b.y),lim=HALF-30;
@@ -4289,9 +4373,13 @@ function update(dt,time){
     $('hPos').textContent=(order.indexOf(player)+1)+'º/4';
     $('hTime').textContent=fmtT(player.fin??raceT).replace(/(\.\d)\d s$/,'$1 s');
     const left=Math.max(0,(LEN-player.y)/PX_M);$('hDist').textContent=left>=1000?(left/1000).toLocaleString('pt-PT',{minimumFractionDigits:2,maximumFractionDigits:2})+' km':Math.ceil(left)+' m';
-    $('hSpd').textContent=Math.round(player.v/PX_M*3.6)+' km/h';
+    $('hSpd').textContent=Math.round((player.v+(mode==='erg'&&player.v>0?15:0))/PX_M*3.6)+' km/h';
+    const now=performance.now(),hrOk=bt.hr&&now-bt.hrAt<5000;
+    if(hrOk&&sess&&racing&&(!sess.hr.length||raceT-sess.hr[sess.hr.length-1].t>=1))sess.hr.push({t:raceT,hr:bt.hr});
+    $('mHr').hidden=!hrOk;if(hrOk){const z=hrZone(bt.hr);$('hHr').textContent=bt.hr+' · Z'+z;$('mHr').style.background=ZCOL[z-1];}
+    $('mW').hidden=mode!=='erg';if(mode==='erg')$('hW').textContent=(bt.ergW||0)+' W · '+fmtPace(bt.ergPace);
     const lm=liveMetrics();
-    if(lm){$('mCad').hidden=false;$('mSym').hidden=false;$('hCad').textContent=lm.cad?Math.round(lm.cad)+'/min':'–';$('hSym').textContent=lm.left+' / '+(100-lm.left);
+    if(lm){$('mCad').hidden=false;$('mSym').hidden=mode==='erg';$('hCad').textContent=mode==='erg'?(bt.ergSpm||'–')+'/min':lm.cad?Math.round(lm.cad)+'/min':'–';$('hSym').textContent=lm.left+' / '+(100-lm.left);
       $('mRot').hidden=lm.rot==null;if(lm.rot!=null)$('hRot').textContent=Math.round(lm.rot)+'°';}
     boats.forEach((b,i)=>dots[i].style.bottom=(Math.max(0,Math.min(1,b.y/LEN))*100)+'%');
   }
@@ -4332,6 +4420,7 @@ $('optGlb').onchange=e=>{
 };
 $('bCam').onclick=async()=>{$('msg').textContent='';if(camOn||await startCam())startRace('cam');};
 $('bKey').onclick=()=>startRace('key');
+$('bErgPlay').onclick=()=>{bt.ergStrokes=-1;startRace('erg');};
 if(matchMedia('(pointer:coarse)').matches){$('bKey').textContent='Jogar com toques';$('keys').textContent='Toca no lado esquerdo ou direito do ecrã para remar';}
 $('bAgain').onclick=()=>startRace(mode);
 $('bMenu').onclick=()=>{$('results').hidden=true;$('camBox').hidden=true;$('keys').hidden=true;state='menu';reset();$('menu').hidden=false;showBest();};
