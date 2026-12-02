@@ -38,7 +38,18 @@ A linha entre os pulsos é a "pagaia": quando inclina para um lado, conta uma re
 A deteção avançada funciona pelo site (GitHub Pages) e pelo `.exe`. Se abrires o `index.html` com dois cliques, o navegador bloqueia-a e o jogo usa o modo simples (deteção de movimento).
 Remadas mais amplas dão mais velocidade ao barco.
 
+## Sensores Bluetooth
 
+Menu › *Sensores Bluetooth*. Funciona no **Chrome/Edge (PC ou Android)** e no `.exe`. No iPhone não funciona.
+
+- **Relógio (frequência cardíaca):** no Garmin (ex.: Forerunner 255) ativa *Transmitir frequência cardíaca*. O jogo mostra a FC e a zona (Z1–Z5, a partir da FC máxima que indicares) e, no fim, a média, a máxima e o tempo em cada zona. Funciona em qualquer modo.
+- **RowErg Concept2 (monitor PM5):** liga o PM5 em modo Bluetooth e escolhe *Jogar com RowErg*. O barco anda à **velocidade real** medida pelo PM5. Mostra potência (W), ritmo /500 m e cadência; a direção é automática. Se usares uma cinta cardíaca ligada ao PM5, a FC também aparece.
+
+O CSV exportado inclui FC, potência e cadência do PM5 em cada remada.
+
+## Opções
+
+- Prova e distância (ver acima)
 - Adversários: Fácil, Normal, Difícil, Campeão
 - Cor do kayak e modelo 3D próprio (ficheiro `.glb`)
 - Sensibilidade da câmara
