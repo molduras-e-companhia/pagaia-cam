@@ -73,6 +73,8 @@ table.hist td{padding:4px}
 .zbar span{display:block;height:100%}
 .zleg{display:flex;flex-wrap:wrap;gap:10px;font-size:13px}
 .zleg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px}
+#laneWarn{position:fixed;left:50%;top:22%;transform:translateX(-50%);background:#c0261b;color:#fff;font-weight:800;font-size:clamp(20px,4vw,34px);padding:10px 24px;border-radius:18px;box-shadow:0 6px 0 rgba(0,0,0,.25);pointer-events:none;text-align:center;white-space:nowrap}
+#laneWarn small{display:block;font-size:.5em;font-weight:600;opacity:.9}
 .keys{position:fixed;left:12px;bottom:12px;font-size:14px;background:rgba(6,28,42,.75);padding:6px 12px;border-radius:12px}
 </style>
 </head>
@@ -100,6 +102,7 @@ table.hist td{padding:4px}
 <button id="bView" class="alt" hidden>Ver adversários (V)</button>
 <div id="track" hidden><span class="end">META</span></div>
 <div id="big" hidden></div>
+<div id="laneWarn" hidden></div>
 
 <div class="overlay" id="menu">
   <div class="panel">
@@ -114,6 +117,7 @@ table.hist td{padding:4px}
       <label>Prova<select id="optType"><option value="pista">Pista (a direito)</option><option value="fundo">Fundo (rio)</option></select></label>
       <label>Distância<select id="optLen"><option value="200">200 m</option><option value="500">500 m</option><option value="1000">1000 m</option></select></label>
       <label>Adversários<select id="optDiff"><option value="0">Fácil</option><option value="1" selected>Normal</option><option value="2">Difícil</option><option value="3">Campeão</option></select></label>
+      <label class="inline" id="optLaneBox" style="grid-column:1/-1"><input type="checkbox" id="optLane" checked> Regra da pista: desclassificado se saíres da tua pista mais de 3 s (só provas de pista)</label>
       <label>Cor do kayak<input type="color" id="optCol" value="#ff4d3d"></label>
       <label>Sensibilidade<input type="range" id="sens" min="1" max="10" value="5"></label>
     </div>
@@ -4292,7 +4296,7 @@ function showTraining(pos){
   hist.unshift({d:new Date().toISOString(),prova:TYPE,dist:LEN/PX_M,t:sm.T,pos,cad:Math.round(sm.cad),fc:sm.hr?Math.round(sm.hr.avg):null,w:sm.erg?Math.round(sm.erg.w):null,left:sm.left,rot:sm.rot==null?null:Math.round(sm.rot),modo:mode});
   hist=hist.slice(0,30);try{localStorage.setItem('pagaia-treinos',JSON.stringify(hist));}catch(e){}
   html+='<h3>Últimos treinos</h3><div style="overflow-x:auto"><table class="hist">'+hist.slice(0,5).map(h=>
-    `<tr><td>${new Date(h.d).toLocaleDateString('pt-PT')}</td><td>${h.prova==='fundo'?'Fundo':'Pista'} ${fmtD(h.dist)}</td><td>${fmtT(h.t)}</td><td>${h.cad}/min</td><td>${h.fc?h.fc+' bpm':''}</td><td>${h.w?h.w+' W':''}</td><td>${h.pos}º</td></tr>`).join('')+'</table></div>'+
+    `<tr><td>${new Date(h.d).toLocaleDateString('pt-PT')}</td><td>${h.prova==='fundo'?'Fundo':'Pista'} ${fmtD(h.dist)}</td><td>${fmtT(h.t)}</td><td>${h.cad}/min</td><td>${h.fc?h.fc+' bpm':''}</td><td>${h.w?h.w+' W':''}</td><td>${h.pos==='DSQ'?'DSQ':h.pos+'º'}</td></tr>`).join('')+'</table></div>'+
     '<div class="btns"><button class="alt" id="bCsv">Exportar treino (CSV)</button></div>';
   box.innerHTML=html;
   $('bCsv').onclick=()=>{
@@ -4314,7 +4318,7 @@ async function startCam(){
 function startRace(m){
   mode=m;reset();$('menu').hidden=true;$('results').hidden=true;$('hud').hidden=false;
   $('camBox').hidden=mode!=='cam';$('keys').hidden=mode!=='key';
-  noise=0;noiseN=0;state='count';count=3.99;sess={strokes:[],hr:[]};curRec=null;prevAmp=35;
+  noise=0;noiseN=0;state='count';count=3.99;sess={strokes:[],hr:[]};curRec=null;prevAmp=35;laneOut=0;$('laneWarn').hidden=true;
   ['mCad','mSym','mRot','mHr','mW'].forEach(id=>$(id).hidden=true);$('mHr').style.background='';
   setView(false);$('bView').hidden=false;$('track').hidden=false;dots[0].style.background=$('optCol').value;
 }
@@ -4349,6 +4353,7 @@ function boatHits(dt){
     if(A===player||B===player){if(shake<0.15)splashAt(new T.Vector3(tx((px+qx)/2),0.3,tz((py+qy)/2)),10);shake=Math.max(shake,0.3);}
   }
 }
+const LANE_HALF=45,LANE_RULE_S=3;let laneOut=0;   // pistas de 90 unidades (2,25 m) entre linhas de boias
 function rockGap(b,r){ // vetor do ponto mais próximo do eixo do barco (proa-popa) até à pedra
   const sx=Math.sin(b.a),sy=Math.cos(b.a);let t=(r.x-b.x)*sx+(r.y-b.y)*sy;t=Math.max(-100,Math.min(100,t));
   return [r.x-(b.x+sx*t),r.y-(b.y+sy*t)];
@@ -4394,7 +4399,18 @@ function update(dt,time){
   }
   if(racing)boatHits(dt);
   for(const b of boats){const v=b.v3;v.root.position.set(tx(b.x),0,tz(b.y));v.root.rotation.y=-b.a;poseBoat(v,b,time);}
-  if(state==='race'&&player.fin){state='finish';setTimeout(showResults,1800);}
+  // regra da pista: o centro do barco não pode passar a linha de boias da sua pista mais de 3 s seguidos
+  if(state==='race'&&TYPE==='pista'&&$('optLane').checked&&!player.fin&&!player.dsq){
+    const off=player.x-cx(player.y)-player.lane;
+    if(Math.abs(off)>LANE_HALF){
+      laneOut+=dt;const left=Math.max(0,Math.ceil(LANE_RULE_S-laneOut));
+      $('laneWarn').hidden=false;$('laneWarn').innerHTML=`Volta à tua pista! ${left}<small>Estás ${off<0?'à esquerda':'à direita'} da tua pista</small>`;
+      if(laneOut>=LANE_RULE_S){player.dsq=true;$('laneWarn').hidden=true;state='finish';
+        $('big').hidden=false;$('big').style.fontSize='min(12vw,110px)';$('big').textContent='DESCLASSIFICADO';
+        setTimeout(()=>{$('big').hidden=true;$('big').style.fontSize='';showResults();},2200);}
+    }else{laneOut=0;$('laneWarn').hidden=true;}
+  }
+  if(state==='race'&&player.fin){state='finish';$('laneWarn').hidden=true;setTimeout(showResults,1800);}
   for(const s of spray)if(s.l>0){s.l-=dt;s.v.y-=9*dt;s.m.position.addScaledVector(s.v,dt);if(s.l<=0||s.m.position.y<-0.1){s.m.visible=false;s.l=0;}}
   flash=flash.map(f=>f-dt*3);shake=Math.max(0,shake-dt);
   wTex.offset.y=-time*0.025;wTex.offset.x=Math.sin(time*0.3)*0.02;
@@ -4440,13 +4456,14 @@ function update(dt,time){
 function showResults(){
   state='done';
   const est=b=>b.fin??raceT+(LEN-b.y)/Math.max(60,b.v+15);
-  const order=[...boats].sort((a,b)=>est(a)-est(b)),pos=order.indexOf(player)+1;
-  $('rTitle').textContent=pos===1?'Ganhaste a corrida!':pos+'º lugar';
-  $('rTable').innerHTML=order.map((b,i)=>`<tr class="${b===player?'me':''}"><td>${i+1}º ${b.name}</td><td>${fmtT(est(b))}</td></tr>`).join('');
+  const order=[...boats].sort((a,b)=>(a.dsq?1:0)-(b.dsq?1:0)||est(a)-est(b)),pos=order.indexOf(player)+1;
+  $('rTitle').textContent=player.dsq?'Desclassificado':pos===1?'Ganhaste a corrida!':pos+'º lugar';
+  $('rTable').innerHTML=order.map((b,i)=>`<tr class="${b===player?'me':''}"><td>${b.dsq?'DSQ':(i+1)+'º'} ${b.name}</td><td>${b.dsq?'saiu da pista':fmtT(est(b))}</td></tr>`).join('');
   const key=recKey(TYPE,LEN);
-  try{const best=+localStorage.getItem(key)||null;if(!best||player.fin<best){localStorage.setItem(key,player.fin);$('rNote').textContent=best?'Novo recorde pessoal!':'Primeiro recorde guardado.';}else $('rNote').textContent='O teu recorde: '+fmtT(best);}catch(e){$('rNote').textContent='';}
+  if(player.dsq)$('rNote').textContent='Ficaste fora da tua pista mais de 3 segundos. Nas provas de pista isso dá desclassificação. Sem recorde.';
+  else try{const best=+localStorage.getItem(key)||null;if(!best||player.fin<best){localStorage.setItem(key,player.fin);$('rNote').textContent=best?'Novo recorde pessoal!':'Primeiro recorde guardado.';}else $('rNote').textContent='O teu recorde: '+fmtT(best);}catch(e){$('rNote').textContent='';}
   if(curRec){curRec.amp=Math.round(peakAmp);curRec.rot=Math.round(peakRot);curRec=null;}
-  showTraining(pos);
+  showTraining(player.dsq?'DSQ':pos);
   $('results').hidden=false;$('hud').hidden=true;$('camBox').hidden=true;$('bView').hidden=true;$('track').hidden=true;setView(false);
 }
 
@@ -4482,7 +4499,8 @@ function recKey(t,len){return t==='pista'?'pagaia3d-v2-best-'+len:'pagaia3d-v2-f
 function fmtT(t){if(t<59.995)return t.toFixed(2)+' s';t=Math.round(t*10)/10;const m=Math.floor(t/60);return m+'min '+(t-m*60).toFixed(1).padStart(4,'0')+' s';}
 function fmtD(m){return m>=1000?m/1000+' km':m+' m';}
 function fillLens(){const t=$('optType').value;$('optLen').innerHTML=DISTS[t].map(m=>`<option value="${m}">${fmtD(m)}</option>`).join('');}
-$('optType').onchange=fillLens;
+function laneOpt(){$('optLaneBox').hidden=$('optType').value!=='pista';}
+$('optType').onchange=()=>{fillLens();laneOpt();};laneOpt();
 function showBest(){try{const b=[];for(const t of['pista','fundo'])for(const m of DISTS[t]){const v=+localStorage.getItem(recKey(t,m*PX_M));if(v)b.push((t==='pista'?'Pista ':'Fundo ')+fmtD(m)+': '+fmtT(v));}$('best').textContent=b.length?'Recordes · '+b.join(' · '):'';}catch(e){}}
 showBest();
 // app instalável (só quando aberto a partir de um site)

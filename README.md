@@ -26,6 +26,9 @@ Tecla **V** (ou botão *Ver adversários*): vista de cima com todos os barcos.
 | Prova | Distâncias | Percurso |
 |---|---|---|
 | **Pista** | 200 m, 500 m, 1000 m | Sempre a direito, água parada, uma pista por barco marcada com boias (vermelhas nos últimos 50 m), bancada na meta |
+
+**Regra da pista:** se o centro do teu barco passar a linha de boias da tua pista, aparece um aviso com contagem; ao fim de **3 segundos fora** és **desclassificado (DSQ)**. Pode ser desligada no menu. Os barcos também chocam entre si: bater nos outros custa tempo.
+
 | **Fundo** | 2 km, 4 km, 6 km | Rio com curvas e pedras, placas a cada 500 m |
 
 ## Modo treino (deteção do corpo)
