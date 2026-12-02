@@ -1,0 +1,35 @@
+{
+  "name": "pagaia-cam-3d",
+  "productName": "Pagaia Cam 3D",
+  "version": "1.0.0",
+  "main": "main.js",
+  "description": "Corrida de kayak controlada pela câmara",
+  "build": {
+    "appId": "pt.pagaia.cam3d",
+    "productName": "Pagaia Cam 3D",
+    "win": {
+      "target": "portable",
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "PagaiaCam3D.exe"
+    },
+    "files": [
+      "index.html",
+      "main.js",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    }
+  },
+  "scripts": {
+    "prebuild": "node -e \"require('fs').copyFileSync('../index.html','index.html')\"",
+    "build": "electron-builder --win portable --x64",
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "33.4.11",
+    "electron-builder": "^25.1.8"
+  }
+}
