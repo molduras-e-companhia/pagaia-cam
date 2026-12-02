@@ -90,6 +90,7 @@ tr.me{color:var(--red);font-weight:800}
       <li>Rema à esquerda e à direita, alternando. Remar sempre do mesmo lado faz curva.</li>
     </ol>
     <div class="opts">
+      <label>Prova<select id="optType"><option value="pista">Pista (a direito)</option><option value="fundo">Fundo (rio)</option></select></label>
       <label>Distância<select id="optLen"><option value="200">200 m</option><option value="500">500 m</option><option value="1000">1000 m</option></select></label>
       <label>Adversários<select id="optDiff"><option value="0">Fácil</option><option value="1" selected>Normal</option><option value="2">Difícil</option><option value="3">Campeão</option></select></label>
       <label>Cor do kayak<input type="color" id="optCol" value="#ff4d3d"></label>
@@ -3773,8 +3774,9 @@ if(!window.THREE){$('msg').textContent='Não foi possível carregar o motor 3D. 
 const T=THREE;
 
 /* ================= MUNDO (unidades de jogo: 40 = 1 metro) ================= */
-const PX_M=40,RW=560,HALF=RW/2,YMIN=-4000,YMAX=46000;
-const cx=y=>260*Math.sin(y/1100)+120*Math.sin(y/360+1);
+const PX_M=40,RW=560,HALF=RW/2;
+let YMIN=-4000,YMAX=12000,CURVY=1;   // CURVY=0: pista a direito; 1: rio com curvas (fundo)
+const cx=y=>CURVY*(260*Math.sin(y/1100)+120*Math.sin(y/360+1));
 const dir=y=>Math.atan((cx(y+5)-cx(y-5))/10);
 let seed=1;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
 const tx=x=>x/PX_M,tz=y=>-y/PX_M;      // jogo -> 3D
@@ -3817,40 +3819,8 @@ function ribbon(cols,step,uvScale){
 }
 const GRASS=[0.33,0.6,0.22],GRASS2=[0.42,0.68,0.27],SAND=[0.86,0.76,0.52],MUD=[0.45,0.4,0.3];
 const groundMat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
-for(const s of[-1,1]){
-  // distâncias medidas a partir do centro do rio
-  const pts=[{d:HALF+8000,h:1.2,c:GRASS},{d:HALF+1200,h:1.0,c:GRASS2},{d:HALF+90,h:0.9,c:GRASS},{d:HALF+40,h:0.25,c:SAND},{d:HALF+10,h:0.05,c:SAND},{d:HALF-30,h:-0.6,c:MUD}]
-    .map(p=>({x:s*p.d,h:p.h,c:p.c}));
-  if(s>0)pts.reverse();
-  const m=new T.Mesh(ribbon(pts,40,1),groundMat);m.receiveShadow=true;scene.add(m);
-}
-const water=new T.Mesh(ribbon([{x:-HALF-20,h:0},{x:0,h:0},{x:HALF+20,h:0}],40,5),
-  new T.MeshPhongMaterial({map:wTex,shininess:80,specular:0x99ccee,side:T.DoubleSide}));
-water.receiveShadow=true;scene.add(water);
+const waterMat=new T.MeshPhongMaterial({map:wTex,shininess:80,specular:0x99ccee,side:T.DoubleSide});
 const under=new T.Mesh(new T.PlaneGeometry(2000,2000),new T.MeshBasicMaterial({color:0x4f8d33}));under.rotation.x=-Math.PI/2;under.position.y=-2;scene.add(under);
-
-/* --- árvores (instanciadas) --- */
-{
-  const trunkG=new T.CylinderGeometry(0.18,0.25,1.6,6),coneG=new T.ConeGeometry(1.6,4,7),ballG=new T.IcosahedronGeometry(1.8,0);
-  const list=[];seed=5;
-  for(let y=YMIN;y<YMAX;y+=130)for(const s of[-1,1])if(rnd()<0.8){const d=HALF+120+rnd()*1400;list.push({x:cx(y)+s*d,y,k:0.8+rnd()*0.9,t:rnd()<0.55});}
-  const trunks=new T.InstancedMesh(trunkG,new T.MeshLambertMaterial({color:0x6b4a2b}),list.length);
-  const pines=list.filter(o=>o.t),rounds=list.filter(o=>!o.t);
-  const pineM=new T.InstancedMesh(coneG,new T.MeshLambertMaterial({color:0x2d6b2a}),pines.length);
-  const roundM=new T.InstancedMesh(ballG,new T.MeshLambertMaterial({color:0x3f8f35,flatShading:true}),rounds.length);
-  const o=new T.Object3D();
-  list.forEach((t,i)=>{o.position.set(tx(t.x),1.0+0.8*t.k,tz(t.y));o.scale.setScalar(t.k);o.rotation.set(0,0,0);o.updateMatrix();trunks.setMatrixAt(i,o.matrix);});
-  pines.forEach((t,i)=>{o.position.set(tx(t.x),1.0+3.4*t.k,tz(t.y));o.scale.setScalar(t.k);o.updateMatrix();pineM.setMatrixAt(i,o.matrix);});
-  rounds.forEach((t,i)=>{o.position.set(tx(t.x),1.0+2.8*t.k,tz(t.y));o.scale.set(t.k,t.k*0.9,t.k);o.rotation.y=t.x;o.updateMatrix();roundM.setMatrixAt(i,o.matrix);});
-  [trunks,pineM,roundM].forEach(m=>{m.castShadow=true;scene.add(m);});
-}
-
-/* --- boias das pistas --- */
-{
-  const pts=[];for(let y=0;y<YMAX-4000;y+=500)for(const off of[-90,0,90])pts.push([cx(y)+off,y]);
-  const bm=new T.InstancedMesh(new T.SphereGeometry(0.14,10,8),new T.MeshLambertMaterial({color:0xffd400}),pts.length);
-  const o=new T.Object3D();pts.forEach(([x,y],i)=>{o.position.set(tx(x),0.05,tz(y));o.updateMatrix();bm.setMatrixAt(i,o.matrix);});scene.add(bm);
-}
 
 /* --- pórticos de partida e meta --- */
 function bannerTex(text){
@@ -3867,7 +3837,6 @@ function gate(text){
 }
 const gStart=gate('PARTIDA'),gEnd=gate('META');
 function placeGate(g,y){g.position.set(tx(cx(y)),0,tz(y));g.rotation.y=-dir(y);}
-placeGate(gStart,-60);
 
 /* --- placas e etiquetas --- */
 function labelSprite(text,bg,fg,w=256){
@@ -3877,20 +3846,72 @@ function labelSprite(text,bg,fg,w=256){
   const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;
   const s=new T.Sprite(new T.SpriteMaterial({map:t,depthWrite:false}));s.scale.set(w/96*0.9,0.9,1);return s;
 }
-const signs=[];
-for(let m=50;m<1000;m+=50){const y=m*PX_M,s=labelSprite(m+' m','#ffffff','#10202b');s.position.set(tx(cx(y)+HALF+70),2.2,tz(y));s.scale.multiplyScalar(2);scene.add(s);signs.push([m,s]);}
-
 /* --- pedras --- */
 let rocks=[],rockMeshes=[];
 const rockMat=new T.MeshLambertMaterial({color:0x7a828a,flatShading:true}),foamMat=new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.55});
 function makeRocks(LEN){
   rockMeshes.forEach(m=>scene.remove(m));rockMeshes=[];rocks=[];seed=11;
-  for(let y=1200;y<LEN-500;y+=500+rnd()*500){const r=26+rnd()*20;rocks.push({y,x:cx(y)+(rnd()-.5)*(RW-160),r});}
+  if(!CURVY)return;  // na pista não há pedras
+  for(let y=1200;y<LEN-500;y+=500+rnd()*500){const r=26+rnd()*20;rocks.push({y,x:cx(y)+(rnd()-.5)*2*(HALF-150),r});}  // deixa sempre espaço até à margem
   for(const r of rocks){
     const g=new T.Group();const m=new T.Mesh(new T.DodecahedronGeometry(tx(r.r),0),rockMat);m.scale.y=0.6;m.rotation.set(r.y,r.x,0);m.castShadow=true;g.add(m);
     const f=new T.Mesh(new T.RingGeometry(tx(r.r)*0.95,tx(r.r)*1.35,20),foamMat);f.rotation.x=-Math.PI/2;f.position.y=0.03;g.add(f);
     g.position.set(tx(r.x),0.05,tz(r.y));scene.add(g);rockMeshes.push(g);
   }
+}
+
+
+/* --- cenário de cada prova (reconstruído quando muda a prova ou a distância) --- */
+let world=null,builtFor='';
+const trunkG=new T.CylinderGeometry(0.18,0.25,1.6,6),coneG=new T.ConeGeometry(1.6,4,7),ballG=new T.IcosahedronGeometry(1.8,0);
+const trunkM=new T.MeshLambertMaterial({color:0x6b4a2b}),pineMat=new T.MeshLambertMaterial({color:0x2d6b2a}),roundMat=new T.MeshLambertMaterial({color:0x3f8f35,flatShading:true});
+const buoyG=new T.SphereGeometry(0.14,10,8),buoyY=new T.MeshLambertMaterial({color:0xffd400}),buoyR=new T.MeshLambertMaterial({color:0xff3b2f});
+function instances(geo,mat,list,fn){const m=new T.InstancedMesh(geo,mat,Math.max(1,list.length));m.count=list.length;const o=new T.Object3D();
+  list.forEach((t,i)=>{o.position.set(0,0,0);o.rotation.set(0,0,0);o.scale.set(1,1,1);fn(o,t);o.updateMatrix();m.setMatrixAt(i,o.matrix);});return m;}
+function stands(y0){ // bancada com público junto à meta (pista)
+  const g=new T.Group(),base=new T.MeshLambertMaterial({color:0xd9dde2}),X=tx(HALF)+4;
+  for(let r=0;r<4;r++){const b=new T.Mesh(new T.BoxGeometry(2.2,0.6*(r+1),26),base);b.position.set(-(X+r*2.2),0.9+0.3*(r+1),0);b.castShadow=true;g.add(b);}
+  const n=4*22,cm=new T.InstancedMesh(new T.BoxGeometry(0.5,0.9,0.5),new T.MeshLambertMaterial(),n),o=new T.Object3D(),c=new T.Color();let i=0;
+  for(let r=0;r<4;r++)for(let k=0;k<22;k++){o.position.set(-(X+r*2.2)+(rnd()-.5)*0.6,0.9+0.6*(r+1)+0.45,-12.3+k*1.17);o.updateMatrix();cm.setMatrixAt(i,o.matrix);cm.setColorAt(i,c.setHSL(rnd(),0.7,0.55));i++;}
+  cm.castShadow=true;g.add(cm);g.position.z=tz(y0);return g;
+}
+function buildWorld(type,LEN){
+  const id=type+LEN;if(builtFor===id)return;builtFor=id;
+  if(world){scene.remove(world);world.traverse(o=>{if(o.geometry&&![trunkG,coneG,ballG,buoyG].includes(o.geometry))o.geometry.dispose();if(o.isSprite){o.material.map.dispose();o.material.dispose();}});}
+  world=new T.Group();scene.add(world);
+  CURVY=type==='fundo'?1:0;YMIN=-4000;YMAX=LEN+4000;
+  // margens e água
+  for(const s of[-1,1]){
+    const pts=[{d:HALF+8000,h:1.2,c:GRASS},{d:HALF+1200,h:1.0,c:GRASS2},{d:HALF+90,h:0.9,c:GRASS},{d:HALF+40,h:0.25,c:SAND},{d:HALF+10,h:0.05,c:SAND},{d:HALF-30,h:-0.6,c:MUD}]
+      .map(p=>({x:s*p.d,h:p.h,c:p.c}));
+    if(s>0)pts.reverse();
+    const m=new T.Mesh(ribbon(pts,40,1),groundMat);m.receiveShadow=true;world.add(m);
+  }
+  const water=new T.Mesh(ribbon([{x:-HALF-20,h:0},{x:0,h:0},{x:HALF+20,h:0}],40,5),waterMat);water.receiveShadow=true;world.add(water);
+  // árvores
+  const list=[];seed=5;
+  for(let y=YMIN;y<YMAX;y+=130)for(const s of[-1,1])if(rnd()<0.8){const d=HALF+120+rnd()*1400;
+    if(!CURVY&&s<0&&d<HALF+700&&Math.abs(y-LEN)<700)continue; // espaço para a bancada
+    list.push({x:cx(y)+s*d,y,k:0.8+rnd()*0.9,t:rnd()<0.55});}
+  const pines=list.filter(o=>o.t),rounds=list.filter(o=>!o.t);
+  const tr=[instances(trunkG,trunkM,list,(o,t)=>{o.position.set(tx(t.x),1.0+0.8*t.k,tz(t.y));o.scale.setScalar(t.k);}),
+    instances(coneG,pineMat,pines,(o,t)=>{o.position.set(tx(t.x),1.0+3.4*t.k,tz(t.y));o.scale.setScalar(t.k);}),
+    instances(ballG,roundMat,rounds,(o,t)=>{o.position.set(tx(t.x),1.0+2.8*t.k,tz(t.y));o.scale.set(t.k,t.k*0.9,t.k);o.rotation.y=t.x;})];
+  tr.forEach(m=>{m.castShadow=true;world.add(m);});
+  if(!CURVY){
+    // pista: linhas de boias entre as pistas, a cada 12,5 m; vermelhas nos últimos 50 m
+    const yel=[],red=[];
+    for(let y=0;y<=LEN;y+=500)for(const off of[-180,-90,0,90,180])(y>LEN-2000?red:yel).push([off,y]);
+    for(const [arr,mat] of [[yel,buoyY],[red,buoyR]])world.add(instances(buoyG,mat,arr,(o,[x,y])=>o.position.set(tx(x),0.05,tz(y))));
+    world.add(stands(LEN-200));
+  }
+  // placas de distância
+  const step=CURVY?500:50;
+  for(let m=step;m*PX_M<LEN;m+=step){
+    const y=m*PX_M,txt=m>=1000||CURVY?(m/1000).toLocaleString('pt-PT')+' km':m+' m';
+    const sp=labelSprite(txt,'#ffffff','#10202b');sp.position.set(tx(cx(y)+HALF+70),2.2,tz(y));sp.scale.multiplyScalar(2);world.add(sp);
+  }
+  placeGate(gStart,-60);placeGate(gEnd,LEN);
 }
 
 /* ================= KAYAK ================= */
@@ -3980,10 +4001,9 @@ function aiRate(i){
   const T=(TARGET[mode][diff]*SPREAD[i-1]*(0.98+Math.random()*0.04)-2.5)*LEN/8000; // 2,5 s de arranque
   const v=Math.min(VMAX*0.95,LEN/T-15);return DECAY*v/(60*(1-v/VMAX));
 }
-let LEN=8000,boats=[],player,diff=1,mode='key',state='menu',raceT=0,count=0,shake=0,lastSide=0,lastStrokeT=-9,camA=0;
+let TYPE='pista',LEN=8000,boats=[],player,diff=1,mode='key',state='menu',raceT=0,count=0,shake=0,lastSide=0,lastStrokeT=-9,camA=0;
 function reset(){
-  LEN=+$('optLen').value*PX_M;diff=+$('optDiff').value;makeRocks(LEN);placeGate(gEnd,LEN);
-  signs.forEach(([m,s])=>s.visible=m*PX_M<LEN);
+  TYPE=$('optType').value;LEN=+$('optLen').value*PX_M;diff=+$('optDiff').value;buildWorld(TYPE,LEN);makeRocks(LEN);
   boats=NAMES.map((n,i)=>({name:n,x:cx(0)+LANES[i],y:-60,a:dir(0),v:0,ai:i>0,lane:LANES[i],
     rate:aiRate(i),kick:60,phase:Math.random(),side:1,st:{side:0,t:9},fin:null,v3:views[i]}));
   player=boats[0];raceT=0;lastSide=0;camA=player.a;
@@ -4063,12 +4083,15 @@ function update(dt,time){
       if(b.fin)b.v*=Math.pow(0.3,dt);
       if(!b.ai){const help=[1.4,0.7,0.35,0.2][diff];b.a+=(dir(b.y)-b.a)*Math.min(1,dt*help);}
       b.v*=Math.pow(0.55,dt);
+      const y0=b.y;
       b.y+=(b.v*Math.cos(b.a)+15)*dt;b.x+=b.v*Math.sin(b.a)*dt;
       const off=b.x-cx(b.y),lim=HALF-30;
       if(Math.abs(off)>lim){b.x=cx(b.y)+Math.sign(off)*lim;if(!b.ai){b.v*=Math.pow(0.1,dt);shake=0.25;}b.a-=Math.sign(off)*dt*1.5;}
       for(const r of rocks){if(Math.abs(r.y-b.y)>160)continue;const [dx,dy]=rockGap(b,r),dd=Math.hypot(dx,dy)||1,min=r.r+12;
         if(dd<min){const k=min-dd;b.x-=dx/dd*k+(dx>0?1:-1)*80*dt;b.y-=dy/dd*k;
           if(!b.ai){b.v*=Math.pow(0.2,dt*4);if(shake<0.2)splashAt(new T.Vector3(tx(r.x),0.3,tz(r.y)),14);shake=0.4;}}}
+      // proteção: se o barco não avança apesar de remar, solta-o para o centro do rio
+      if(!b.fin&&b.v>50&&b.y-y0<20*dt){b.stuck=(b.stuck||0)+dt;if(b.stuck>1.5){b.x+=(cx(b.y)-b.x)*0.4;b.y+=30;b.a=dir(b.y);b.stuck=0;}}else b.stuck=0;
       if(!b.fin&&b.y>=LEN)b.fin=raceT;
     }
     b.st.t+=dt;
@@ -4090,7 +4113,11 @@ function update(dt,time){
       const span=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...zs)-Math.min(...zs))+12;
       cam.position.lerp(new T.Vector3(C.x-fx*span*0.5,span*0.9+6,C.z-fz*span*0.5),Math.min(1,dt*3));
       cam.lookAt(C);
+      // barcos muito afastados (fundo): afasta o nevoeiro e aumenta os nomes
+      const far=Math.max(320,span*2.5);if(scene.fog.far!==far){scene.fog.far=far;cam.far=far*2;cam.updateProjectionMatrix();}
+      const k=Math.max(1,span/25);views.forEach(v=>{v.label.scale.set(1.2*k,0.45*k,1);v.label.position.y=1.7+0.4*k;});
     }else{
+    if(scene.fog.far!==320){scene.fog.far=320;cam.far=600;cam.updateProjectionMatrix();views.forEach(v=>{v.label.scale.set(1.2,0.45,1);v.label.position.y=1.7;});}
     cam.position.lerp(new T.Vector3(P.x-fx*9,3.8,P.z-fz*9),Math.min(1,dt*5));
     if(shake>0)cam.position.add(new T.Vector3((Math.random()-.5)*shake,(Math.random()-.5)*shake,0));
     cam.lookAt(P.x+fx*8,0.8,P.z+fz*8);
@@ -4100,8 +4127,8 @@ function update(dt,time){
   if(racing||state==='count'){
     const order=[...boats].sort((a,b)=>(a.fin??1e9)-(b.fin??1e9)||b.y-a.y);
     $('hPos').textContent=(order.indexOf(player)+1)+'º/4';
-    $('hTime').textContent=(player.fin??raceT).toFixed(1)+' s';
-    $('hDist').textContent=Math.max(0,Math.ceil((LEN-player.y)/PX_M))+' m';
+    $('hTime').textContent=fmtT(player.fin??raceT).replace(/(\.\d)\d s$/,'$1 s');
+    const left=Math.max(0,(LEN-player.y)/PX_M);$('hDist').textContent=left>=1000?(left/1000).toLocaleString('pt-PT',{minimumFractionDigits:2,maximumFractionDigits:2})+' km':Math.ceil(left)+' m';
     $('hSpd').textContent=Math.round(player.v/PX_M*3.6)+' km/h';
     boats.forEach((b,i)=>dots[i].style.bottom=(Math.max(0,Math.min(1,b.y/LEN))*100)+'%');
   }
@@ -4111,9 +4138,9 @@ function showResults(){
   const est=b=>b.fin??raceT+(LEN-b.y)/Math.max(60,b.v+15);
   const order=[...boats].sort((a,b)=>est(a)-est(b)),pos=order.indexOf(player)+1;
   $('rTitle').textContent=pos===1?'Ganhaste a corrida!':pos+'º lugar';
-  $('rTable').innerHTML=order.map((b,i)=>`<tr class="${b===player?'me':''}"><td>${i+1}º ${b.name}</td><td>${est(b).toFixed(2)} s</td></tr>`).join('');
-  const key='pagaia3d-v2-best-'+LEN;
-  try{const best=+localStorage.getItem(key)||null;if(!best||player.fin<best){localStorage.setItem(key,player.fin);$('rNote').textContent=best?'Novo recorde pessoal!':'Primeiro recorde guardado.';}else $('rNote').textContent='O teu recorde: '+best.toFixed(2)+' s';}catch(e){$('rNote').textContent='';}
+  $('rTable').innerHTML=order.map((b,i)=>`<tr class="${b===player?'me':''}"><td>${i+1}º ${b.name}</td><td>${fmtT(est(b))}</td></tr>`).join('');
+  const key=recKey(TYPE,LEN);
+  try{const best=+localStorage.getItem(key)||null;if(!best||player.fin<best){localStorage.setItem(key,player.fin);$('rNote').textContent=best?'Novo recorde pessoal!':'Primeiro recorde guardado.';}else $('rNote').textContent='O teu recorde: '+fmtT(best);}catch(e){$('rNote').textContent='';}
   $('results').hidden=false;$('hud').hidden=true;$('bView').hidden=true;$('track').hidden=true;setView(false);
 }
 
@@ -4143,7 +4170,13 @@ $('bKey').onclick=()=>startRace('key');
 if(matchMedia('(pointer:coarse)').matches){$('bKey').textContent='Jogar com toques';$('keys').textContent='Toca no lado esquerdo ou direito do ecrã para remar';}
 $('bAgain').onclick=()=>startRace(mode);
 $('bMenu').onclick=()=>{$('results').hidden=true;$('camBox').hidden=true;$('keys').hidden=true;state='menu';reset();$('menu').hidden=false;showBest();};
-function showBest(){try{const b=[200,500,1000].map(m=>[m,+localStorage.getItem('pagaia3d-v2-best-'+m*PX_M)]).filter(x=>x[1]);$('best').textContent=b.length?'Recordes: '+b.map(([m,t])=>m+' m em '+t.toFixed(2)+' s').join(' · '):'';}catch(e){}}
+const DISTS={pista:[200,500,1000],fundo:[2000,4000,6000]};
+function recKey(t,len){return t==='pista'?'pagaia3d-v2-best-'+len:'pagaia3d-v2-fundo-'+len;}
+function fmtT(t){if(t<59.995)return t.toFixed(2)+' s';t=Math.round(t*10)/10;const m=Math.floor(t/60);return m+'min '+(t-m*60).toFixed(1).padStart(4,'0')+' s';}
+function fmtD(m){return m>=1000?m/1000+' km':m+' m';}
+function fillLens(){const t=$('optType').value;$('optLen').innerHTML=DISTS[t].map(m=>`<option value="${m}">${fmtD(m)}</option>`).join('');}
+$('optType').onchange=fillLens;
+function showBest(){try{const b=[];for(const t of['pista','fundo'])for(const m of DISTS[t]){const v=+localStorage.getItem(recKey(t,m*PX_M));if(v)b.push((t==='pista'?'Pista ':'Fundo ')+fmtD(m)+': '+fmtT(v));}$('best').textContent=b.length?'Recordes · '+b.join(' · '):'';}catch(e){}}
 showBest();
 // app instalável (só quando aberto a partir de um site)
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});

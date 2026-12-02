@@ -19,9 +19,15 @@ Corrida de kayak em 3D controlada pelo corpo: a câmara do computador vê as tua
 Sem câmara: teclas ← / → (ou A / D), ou toques no lado esquerdo/direito do ecrã.
 Tecla **V** (ou botão *Ver adversários*): vista de cima com todos os barcos.
 
+## Provas
+
+| Prova | Distâncias | Percurso |
+|---|---|---|
+| **Pista** | 200 m, 500 m, 1000 m | Sempre a direito, água parada, uma pista por barco marcada com boias (vermelhas nos últimos 50 m), bancada na meta |
+| **Fundo** | 2 km, 4 km, 6 km | Rio com curvas e pedras, placas a cada 500 m |
+
 ## Opções
 
-- Distância: 200, 500 ou 1000 m
 - Adversários: Fácil, Normal, Difícil, Campeão
 - Cor do kayak e modelo 3D próprio (ficheiro `.glb`)
 - Sensibilidade da câmara
