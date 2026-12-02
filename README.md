@@ -56,6 +56,8 @@ O CSV exportado inclui FC, potência e cadência do PM5 em cada remada.
 
 - Prova e distância (ver acima)
 - Adversários: Fácil, Normal, Difícil, Campeão
+  - Em cada prova, cada adversário tem uma **forma do dia** e uma **estratégia** (arranque forte, constante ou final forte); quem é o mais rápido muda de prova para prova.
+  - **Adaptação à tua forma** (pode ser desligada): usa o teu melhor tempo recente nessa prova/distância/modo. Normal = ao teu nível; Difícil = 2% melhor; Campeão = 4% melhor. O Fácil fica fixo.
 - Cor do kayak e modelo 3D próprio (ficheiro `.glb`)
 - Sensibilidade da câmara
 

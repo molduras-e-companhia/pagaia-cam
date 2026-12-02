@@ -120,6 +120,7 @@ table.hist td{padding:4px}
       <label>Distância<select id="optLen"><option value="200">200 m</option><option value="500">500 m</option><option value="1000">1000 m</option></select></label>
       <label>Adversários<select id="optDiff"><option value="0">Fácil</option><option value="1" selected>Normal</option><option value="2">Difícil</option><option value="3">Campeão</option></select></label>
       <label class="inline" id="optLaneBox" style="grid-column:1/-1"><input type="checkbox" id="optLane" checked> Regra da pista: desclassificado se saíres da tua pista mais de 3 s (só provas de pista)</label>
+      <label class="inline" style="grid-column:1/-1"><input type="checkbox" id="optAdapt" checked> Adversários adaptam-se à minha forma (usa os meus melhores tempos recentes)</label>
       <label>Cor do kayak<input type="color" id="optCol" value="#ff4d3d"></label>
       <label>Sensibilidade<input type="range" id="sens" min="1" max="10" value="5"></label>
     </div>
@@ -4052,15 +4053,40 @@ const VMAX=300,DECAY=-Math.log(0.55);
 // Os 3 adversários ficam à volta do alvo (7% mais lento, igual, 5% mais rápido).
 // erg: 48 s nos 200 m = ritmo 2:00/500 m
 const TARGET={key:[50,43,40,37.5],cam:[60,52,48,45.5],erg:[56,48,43,40]},SPREAD=[1.07,1.0,0.95];
-function aiRate(i){
-  const T=(TARGET[mode][diff]*SPREAD[i-1]*(0.98+Math.random()*0.04)-2.5)*LEN/8000; // 2,5 s de arranque
-  const v=Math.min(VMAX*0.95,LEN/T-15);return DECAY*v/(60*(1-v/VMAX));
+// ritmo (remadas/s) que dá um tempo T200 (s equivalentes nos 200 m), já com ~2,5 s de arranque
+// CAL: medido em simulação, o barco faz ~6% menos tempo do que esta fórmula prevê; corrige-se aqui
+const CAL=0.937;
+function rateFor(T200){const T=(T200/CAL-2.5)*LEN/8000;const v=Math.min(VMAX*0.95,LEN/T-15);return DECAY*v/(60*(1-v/VMAX));}
+// estratégias de prova: multiplicam o tempo por troço (média = 1, por isso o tempo final mantém-se)
+const STRATS=[
+  {n:'arranque forte',f:x=>x<0.3?0.95:x<0.7?1.0:1.05},
+  {n:'constante',f:()=>1},
+  {n:'final forte',f:x=>x<0.75?1.02:0.94}];
+// melhor tempo recente do jogador nesta prova/distância/modo (últimas 5 provas terminadas)
+function recentForm(){try{const h=JSON.parse(localStorage.getItem('pagaia-treinos')||'[]')
+  .filter(x=>x.modo===mode&&x.prova===TYPE&&x.dist===LEN/PX_M&&x.pos!=='DSQ'&&x.t>0).slice(0,5);
+  return h.length?Math.min(...h.map(x=>x.t)):null;}catch(e){return null;}}
+let aiInfo='';
+function aiPlan(){
+  const lvl=TARGET[mode][diff]*0.95*CAL;   // tempo real (por 200 m) do adversário mais rápido no nível escolhido
+  let fast=lvl;aiInfo='';
+  const form=$('optAdapt').checked&&diff>0?recentForm():null;
+  if(form){
+    // Normal: ao teu nível · Difícil: 2% melhor que a tua forma · Campeão: 4% melhor
+    const want=form*8000/LEN*[1,1.0,0.98,0.96][diff];
+    fast=Math.max(lvl*0.85,Math.min(lvl*1.25,want));
+    aiInfo='Adversários ajustados à tua forma (melhor recente: '+fmtT(form)+').';
+  }
+  const spreads=[1.0,1.035,1.07].sort(()=>Math.random()-0.5);   // quem é o mais rápido muda em cada prova
+  return i=>{const skill=Math.max(0.96,Math.min(1.04,1+(Math.random()+Math.random()+Math.random()-1.5)*0.03)); // forma do dia
+    return {rate:rateFor(fast*spreads[i-1]*skill),strat:STRATS[Math.floor(Math.random()*STRATS.length)],nz:0};};
 }
 let TYPE='pista',LEN=8000,boats=[],player,diff=1,mode='key',state='menu',raceT=0,count=0,shake=0,lastSide=0,lastStrokeT=-9,camA=0;
 function reset(){
   TYPE=$('optType').value;LEN=+$('optLen').value*PX_M;diff=+$('optDiff').value;buildWorld(TYPE,LEN);makeRocks(LEN);
+  const plan=aiPlan();
   boats=NAMES.map((n,i)=>({name:n,x:cx(0)+LANES[i],y:-60,a:dir(0),v:0,ai:i>0,lane:LANES[i],
-    rate:aiRate(i),kick:60,phase:Math.random(),side:1,st:{side:0,t:9},fin:null,v3:views[i]}));
+    ...(i?plan(i):{rate:0,strat:STRATS[1],nz:0}),kick:60,phase:Math.random(),side:1,st:{side:0,t:9},fin:null,v3:views[i]}));
   player=boats[0];raceT=0;lastSide=0;camA=player.a;
 }
 function bladePos(b,side){va.set(side*1.0,-0.6,0);b.v3.paddle.localToWorld(va);va.y=0.05;return va.clone();}
@@ -4383,7 +4409,9 @@ function update(dt,time){
     if(racing){
       if(b.ai&&!b.fin){
         const gap=(player.y-b.y)/PX_M;b.push=gap>8?Math.min(1.12,1+gap*0.006):gap<-15?0.96:1;
-        b.phase+=dt*b.rate;
+        // ritmo vivo: estratégia da prova + pequenas variações contínuas (±2%)
+        b.nz+=(Math.random()-0.5)*0.4*dt-b.nz*0.3*dt;
+        b.phase+=dt*b.rate*(1+b.nz)/b.strat.f(Math.min(1,Math.max(0,b.y/LEN)));
         if(b.phase>=1){b.phase-=1;b.side*=-1;b.v+=b.kick*b.push*Math.max(0,1-b.v/VMAX);b.st={side:b.side,t:0};const bb=b;setTimeout(()=>splashAt(bladePos(bb,bb.side),6),200);}
         let tX=cx(b.y+300)+b.lane;
         for(const r of rocks)if(r.y>b.y&&r.y-b.y<600&&Math.abs(r.x-tX)<r.r+60)tX+=r.x<tX?r.r+70:-(r.r+70);
@@ -4474,11 +4502,12 @@ function showResults(){
   const est=b=>b.fin??raceT+(LEN-b.y)/Math.max(60,b.v+15);
   const order=[...boats].sort((a,b)=>(a.dsq?1:0)-(b.dsq?1:0)||est(a)-est(b)),pos=order.indexOf(player)+1;
   $('rTitle').textContent=player.dsq?'Desclassificado':pos===1?'Ganhaste a corrida!':pos+'º lugar';
-  $('rTable').innerHTML=order.map((b,i)=>`<tr class="${b===player?'me':''}"><td>${b.dsq?'DSQ':(i+1)+'º'} ${b.name}</td><td>${b.dsq?'saiu da pista':fmtT(est(b))}</td></tr>`).join('');
+  $('rTable').innerHTML=order.map((b,i)=>`<tr class="${b===player?'me':''}"><td>${b.dsq?'DSQ':(i+1)+'º'} ${b.name}${b.ai?` <small style="opacity:.6">(${b.strat.n})</small>`:''}</td><td>${b.dsq?'saiu da pista':fmtT(est(b))}</td></tr>`).join('');
   const key=recKey(TYPE,LEN);
   if(player.dsq)$('rNote').textContent='Ficaste fora da tua pista mais de 3 segundos. Nas provas de pista isso dá desclassificação. Sem recorde.';
   else try{const best=+localStorage.getItem(key)||null;if(!best||player.fin<best){localStorage.setItem(key,player.fin);$('rNote').textContent=best?'Novo recorde pessoal!':'Primeiro recorde guardado.';}else $('rNote').textContent='O teu recorde: '+fmtT(best);}catch(e){$('rNote').textContent='';}
   if(curRec){curRec.amp=Math.round(peakAmp);curRec.rot=Math.round(peakRot);curRec=null;}
+  if(aiInfo&&!player.dsq)$('rNote').textContent+=' '+aiInfo;
   showTraining(player.dsq?'DSQ':pos);
   $('results').hidden=false;$('hud').hidden=true;$('camBox').hidden=true;$('bView').hidden=true;$('track').hidden=true;setView(false);$('bPause').hidden=true;
 }
