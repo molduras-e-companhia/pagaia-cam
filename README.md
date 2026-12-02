@@ -6,7 +6,8 @@ Corrida de kayak em 3D controlada pelo corpo: a câmara do computador vê as tua
 
 - **No navegador:** abre o `index.html` no Chrome, Edge ou Safari.
 - **No Windows:** descarrega o [`PagaiaCam3D.exe`](https://github.com/molduras-e-companhia/pagaia-cam/raw/main/download/PagaiaCam3D.exe) e abre-o.
-- **No telemóvel (como app):** abre https://molduras-e-companhia.github.io/pagaia-cam/ e instala:
+- **No Android (app a sério):** descarrega o [`PagaiaCam3D.apk`](https://github.com/molduras-e-companhia/pagaia-cam/raw/main/download/PagaiaCam3D.apk) e instala-o (o Android pede para permitir a instalação desta fonte).
+- **No telemóvel (app pelo site):** abre https://molduras-e-companhia.github.io/pagaia-cam/ e instala:
   - **Android (Chrome):** menu ⋮ → *Instalar aplicação* (ou *Adicionar ao ecrã principal*)
   - **iPhone (Safari):** botão Partilhar → *Adicionar ao ecrã principal*
 
@@ -61,7 +62,8 @@ O CSV exportado inclui FC, potência e cadência do PM5 em cada remada.
 | `index.html` | O jogo completo (o motor 3D Three.js vem incluído, funciona sem internet) |
 | `pagaia-2d.html` | A primeira versão, em 2D vista de cima |
 | `desktop/` | O necessário para criar o `.exe` para Windows (Electron) |
-| `download/` | O `.exe` pronto a descarregar |
+| `download/` | O `.exe` (Windows) e o `.apk` (Android) prontos a descarregar |
+| `mobile/` | Projeto da app Android (Capacitor), com Bluetooth nativo |
 | `manifest.json`, `sw.js`, `icon-*.png` | O que torna o jogo instalável no telemóvel |
 | `vendor/mediapipe/` | Deteção do corpo (MediaPipe, licença Apache-2.0) |
 
@@ -75,6 +77,17 @@ npm run build
 ```
 
 O ficheiro aparece em `desktop/dist/PagaiaCam3D.exe`.
+
+## Criar o `.apk` de novo
+
+Precisa de Node.js, Java 21 e Android SDK (35). Na pasta `mobile`:
+
+```
+npm install
+npm run build
+```
+
+A app sai em `mobile/android/app/build/outputs/apk/release/`. Para ser assinada com a mesma chave (necessário para atualizar a app já instalada), coloca `mobile/android/keystore.properties` a apontar para a chave `pagaia-cam-release.jks`. A chave **nunca** vai para o GitHub.
 
 ## Créditos
 

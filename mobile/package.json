@@ -1,0 +1,17 @@
+{
+  "name": "pagaia-cam-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "App Android do Pagaia Cam 3D (Capacitor)",
+  "scripts": {
+    "copy-web": "node -e \"const fs=require('fs');fs.rmSync('www',{recursive:true,force:true});fs.mkdirSync('www');for(const f of ['index.html','manifest.json','icon-180.png','icon-192.png','icon-512.png'])fs.copyFileSync('../'+f,'www/'+f);fs.cpSync('../vendor','www/vendor',{recursive:true});\"",
+    "sync": "npm run copy-web && npx cap sync android",
+    "build": "npm run sync && cd android && ./gradlew assembleRelease"
+  },
+  "dependencies": {
+    "@capacitor-community/bluetooth-le": "^7.3.2",
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/cli": "^7.6.11",
+    "@capacitor/core": "^7.6.11"
+  }
+}

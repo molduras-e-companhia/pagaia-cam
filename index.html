@@ -4212,6 +4212,27 @@ async function connectErg(){
 let ergSide=1;
 function ergStroke(w){ergSide=-ergSide;stroke(ergSide,{src:'erg',w,spm:bt.ergSpm});}
 const fmtPace=p=>p?Math.floor(p/60)+':'+String(Math.round(p%60)).padStart(2,'0'):'–';
+// Na app Android (Capacitor) não há Bluetooth do navegador: este adaptador imita a mesma
+// interface (requestDevice → gatt → serviço → característica) usando o módulo nativo BluetoothLe.
+if(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()&&Capacitor.Plugins&&Capacitor.Plugins.BluetoothLe){
+  const B=Capacitor.Plugins.BluetoothLe;let ready=null;
+  const NAMES={heart_rate:'0000180d-0000-1000-8000-00805f9b34fb',heart_rate_measurement:'00002a37-0000-1000-8000-00805f9b34fb'};
+  const U=u=>(NAMES[u]||u).toLowerCase();
+  const toDV=h=>{const c=String(h||'').replace(/[^0-9a-f]/gi,''),a=new Uint8Array(c.length>>1);for(let i=0;i<a.length;i++)a[i]=parseInt(c.substr(i*2,2),16);return new DataView(a.buffer);};
+  Object.defineProperty(navigator,'bluetooth',{configurable:true,value:{async requestDevice(o){
+    if(!ready)ready=B.initialize({androidNeverForLocation:true});await ready;
+    const f=o.filters||[],np=(f.find(x=>x.namePrefix)||{}).namePrefix,opt=(o.optionalServices||[]).map(U);
+    const d=await B.requestDevice(np?{namePrefix:np,optionalServices:opt}:{services:[].concat(...f.filter(x=>x.services).map(x=>x.services)).map(U),optionalServices:opt});
+    const evs={},id=d.deviceId;
+    return {id,name:d.name,addEventListener:(t,fn)=>(evs[t]=evs[t]||[]).push(fn),gatt:{connect:async()=>{
+      await B.addListener('disconnected|'+id,()=>(evs.gattserverdisconnected||[]).forEach(fn=>fn()));
+      await B.connect({deviceId:id});
+      return {getPrimaryService:async sv=>({getCharacteristic:async ch=>{const S=U(sv),C=U(ch),ls=[];
+        return {addEventListener:(t,fn)=>ls.push(fn),startNotifications:async()=>{
+          await B.addListener(`notification|${id}|${S}|${C}`,ev=>{const v=toDV(ev.value);ls.forEach(fn=>fn({target:{value:v}}));});
+          await B.startNotifications({deviceId:id,service:S,characteristic:C});}};}})};}}};
+  }}});
+}
 if(navigator.bluetooth){$('bHr').onclick=connectHR;$('bErg').onclick=connectErg;}
 else{$('btNo').hidden=false;$('bHr').disabled=$('bErg').disabled=true;}
 
@@ -4433,7 +4454,7 @@ $('optType').onchange=fillLens;
 function showBest(){try{const b=[];for(const t of['pista','fundo'])for(const m of DISTS[t]){const v=+localStorage.getItem(recKey(t,m*PX_M));if(v)b.push((t==='pista'?'Pista ':'Fundo ')+fmtD(m)+': '+fmtT(v));}$('best').textContent=b.length?'Recordes · '+b.join(' · '):'';}catch(e){}}
 showBest();
 // app instalável (só quando aberto a partir de um site)
-if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')&&!window.Capacitor)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
 </body>

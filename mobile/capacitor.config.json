@@ -1,0 +1,6 @@
+{
+  "appId": "pt.pagaiacam.app",
+  "appName": "Pagaia Cam 3D",
+  "webDir": "www",
+  "android": { "backgroundColor": "#9fd8f5" }
+}
