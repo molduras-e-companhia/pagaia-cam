@@ -4318,6 +4318,37 @@ function startRace(m){
   ['mCad','mSym','mRot','mHr','mW'].forEach(id=>$(id).hidden=true);$('mHr').style.background='';
   setView(false);$('bView').hidden=false;$('track').hidden=false;dots[0].style.background=$('optCol').value;
 }
+/* --- colisões entre barcos ---
+   Cada barco é uma "cápsula": o eixo proa-popa (5,2 m) com a largura do casco à volta.
+   Se duas cápsulas se tocam, os barcos afastam-se para os lados e os dois perdem velocidade. */
+const BOAT_HALF=102,BOAT_R=12;
+function segClosest(ax,ay,bx,by,cx_,cy,dx,dy){ // pontos mais próximos entre os segmentos AB e CD
+  const ux=bx-ax,uy=by-ay,vx=dx-cx_,vy=dy-cy,wx=ax-cx_,wy=ay-cy;
+  const a=ux*ux+uy*uy,b=ux*vx+uy*vy,c=vx*vx+vy*vy,d=ux*wx+uy*wy,e=vx*wx+vy*wy,D=a*c-b*b;
+  let s=D>1e-6?(b*e-c*d)/D:0;s=Math.max(0,Math.min(1,s));
+  let t=(b*s+e)/c;
+  if(t<0){t=0;s=Math.max(0,Math.min(1,-d/a));}else if(t>1){t=1;s=Math.max(0,Math.min(1,(b-d)/a));}
+  return [ax+ux*s,ay+uy*s,cx_+vx*t,cy+vy*t];
+}
+function boatAxis(b){const sx=Math.sin(b.a)*BOAT_HALF,sy=Math.cos(b.a)*BOAT_HALF;return [b.x-sx,b.y-sy,b.x+sx,b.y+sy];}
+function boatHits(dt){
+  for(let i=0;i<boats.length;i++)for(let j=i+1;j<boats.length;j++){
+    const A=boats[i],B=boats[j];
+    if(Math.abs(A.y-B.y)>2*BOAT_HALF+2*BOAT_R||Math.abs(A.x-B.x)>2*BOAT_HALF)continue;
+    const [px,py,qx,qy]=segClosest(...boatAxis(A),...boatAxis(B));
+    let nx=px-qx,ny=py-qy,d=Math.hypot(nx,ny);
+    if(d>=2*BOAT_R)continue;
+    if(d<1e-3){nx=A.x<B.x?-1:1;ny=0;d=1;}          // em cima um do outro: separa para os lados
+    nx/=d;ny/=d;
+    const k=(2*BOAT_R-d)/2+0.5;
+    A.x+=nx*k;A.y+=ny*k;B.x-=nx*k;B.y-=ny*k;
+    // perdem velocidade enquanto se tocam e viram um pouco para longe um do outro
+    A.v*=Math.pow(0.25,dt);B.v*=Math.pow(0.25,dt);
+    const side=Math.sign(nx)||1;A.a+=side*dt*0.8;B.a-=side*dt*0.8;
+    A.hitT=B.hitT=raceT;
+    if(A===player||B===player){if(shake<0.15)splashAt(new T.Vector3(tx((px+qx)/2),0.3,tz((py+qy)/2)),10);shake=Math.max(shake,0.3);}
+  }
+}
 function rockGap(b,r){ // vetor do ponto mais próximo do eixo do barco (proa-popa) até à pedra
   const sx=Math.sin(b.a),sy=Math.cos(b.a);let t=(r.x-b.x)*sx+(r.y-b.y)*sy;t=Math.max(-100,Math.min(100,t));
   return [r.x-(b.x+sx*t),r.y-(b.y+sy*t)];
@@ -4356,12 +4387,13 @@ function update(dt,time){
         if(dd<min){const k=min-dd;b.x-=dx/dd*k+(dx>0?1:-1)*80*dt;b.y-=dy/dd*k;
           if(!b.ai){b.v*=Math.pow(0.2,dt*4);if(shake<0.2)splashAt(new T.Vector3(tx(r.x),0.3,tz(r.y)),14);shake=0.4;}}}
       // proteção: se o barco não avança apesar de remar, solta-o para o centro do rio
-      if(!b.fin&&b.v>50&&b.y-y0<20*dt){b.stuck=(b.stuck||0)+dt;if(b.stuck>1.5){b.x+=(cx(b.y)-b.x)*0.4;b.y+=30;b.a=dir(b.y);b.stuck=0;}}else b.stuck=0;
+      if(!b.fin&&b.v>50&&b.y-y0<20*dt&&!(raceT-(b.hitT??-9)<0.6)){b.stuck=(b.stuck||0)+dt;if(b.stuck>1.5){b.x+=(cx(b.y)-b.x)*0.4;b.y+=30;b.a=dir(b.y);b.stuck=0;}}else b.stuck=0;
       if(!b.fin&&b.y>=LEN)b.fin=raceT;
     }
     b.st.t+=dt;
-    const v=b.v3;v.root.position.set(tx(b.x),0,tz(b.y));v.root.rotation.y=-b.a;poseBoat(v,b,time);
   }
+  if(racing)boatHits(dt);
+  for(const b of boats){const v=b.v3;v.root.position.set(tx(b.x),0,tz(b.y));v.root.rotation.y=-b.a;poseBoat(v,b,time);}
   if(state==='race'&&player.fin){state='finish';setTimeout(showResults,1800);}
   for(const s of spray)if(s.l>0){s.l-=dt;s.v.y-=9*dt;s.m.position.addScaledVector(s.v,dt);if(s.l<=0||s.m.position.y<-0.1){s.m.visible=false;s.l=0;}}
   flash=flash.map(f=>f-dt*3);shake=Math.max(0,shake-dt);
