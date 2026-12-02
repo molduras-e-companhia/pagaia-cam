@@ -5,7 +5,12 @@ Corrida de kayak em 3D controlada pelo corpo: a câmara do computador vê as tua
 ## Como jogar
 
 - **No navegador:** abre o `index.html` no Chrome, Edge ou Safari.
-- **No Windows:** descarrega o `PagaiaCam3D.exe` na página *Releases* deste repositório e abre-o.
+- **No Windows:** descarrega o [`PagaiaCam3D.exe`](https://github.com/molduras-e-companhia/pagaia-cam/raw/main/download/PagaiaCam3D.exe) e abre-o.
+- **No telemóvel (como app):** abre https://molduras-e-companhia.github.io/pagaia-cam/ e instala:
+  - **Android (Chrome):** menu ⋮ → *Instalar aplicação* (ou *Adicionar ao ecrã principal*)
+  - **iPhone (Safari):** botão Partilhar → *Adicionar ao ecrã principal*
+
+  Fica com ícone, abre em ecrã inteiro e funciona sem internet. Põe o telemóvel deitado e apoiado, com a câmara da frente virada para ti.
 
 1. Afasta-te 1,5 a 2 m da câmara, com a parte de cima do corpo à vista.
 2. Segura um cabo de vassoura como se fosse uma pagaia.
@@ -28,6 +33,8 @@ Tecla **V** (ou botão *Ver adversários*): vista de cima com todos os barcos.
 | `index.html` | O jogo completo (o motor 3D Three.js vem incluído, funciona sem internet) |
 | `pagaia-2d.html` | A primeira versão, em 2D vista de cima |
 | `desktop/` | O necessário para criar o `.exe` para Windows (Electron) |
+| `download/` | O `.exe` pronto a descarregar |
+| `manifest.json`, `sw.js`, `icon-*.png` | O que torna o jogo instalável no telemóvel |
 
 ## Criar o `.exe` de novo
 

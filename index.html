@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pagaia Cam 3D</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#1a6fa0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pagaia Cam">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -4022,7 +4029,7 @@ function camFrame(now){
   vg.font='bold 11px sans-serif';vg.fillStyle='#fff';vg.fillText('ESQ',20,12);vg.fillText('DIR',120,12);
 }
 async function startCam(){
-  try{const s=await navigator.mediaDevices.getUserMedia({video:{width:320,height:240},audio:false});
+  try{const s=await navigator.mediaDevices.getUserMedia({video:{width:320,height:240,facingMode:'user'},audio:false});
     video.srcObject=s;await video.play();camOn=true;return true;
   }catch(e){$('msg').textContent='Não consegui abrir a câmara ('+(e.name||'erro')+'). Dá permissão ao navegador ou joga com teclado.';return false;}
 }
@@ -4138,6 +4145,8 @@ $('bAgain').onclick=()=>startRace(mode);
 $('bMenu').onclick=()=>{$('results').hidden=true;$('camBox').hidden=true;$('keys').hidden=true;state='menu';reset();$('menu').hidden=false;showBest();};
 function showBest(){try{const b=[200,500,1000].map(m=>[m,+localStorage.getItem('pagaia3d-v2-best-'+m*PX_M)]).filter(x=>x[1]);$('best').textContent=b.length?'Recordes: '+b.map(([m,t])=>m+' m em '+t.toFixed(2)+' s').join(' · '):'';}catch(e){}}
 showBest();
+// app instalável (só quando aberto a partir de um site)
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
 </body>
