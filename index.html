@@ -73,6 +73,7 @@ table.hist td{padding:4px}
 .zbar span{display:block;height:100%}
 .zleg{display:flex;flex-wrap:wrap;gap:10px;font-size:13px}
 .zleg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px}
+#tip{position:fixed;left:50%;bottom:16%;transform:translateX(-50%);color:#fff;font-weight:800;font-size:clamp(16px,3vw,24px);padding:8px 18px;border-radius:14px;pointer-events:none;text-align:center;max-width:90vw}
 #laneWarn{position:fixed;left:50%;top:22%;transform:translateX(-50%);background:#c0261b;color:#fff;font-weight:800;font-size:clamp(20px,4vw,34px);padding:10px 24px;border-radius:18px;box-shadow:0 6px 0 rgba(0,0,0,.25);pointer-events:none;text-align:center;white-space:nowrap}
 #laneWarn small{display:block;font-size:.5em;font-weight:600;opacity:.9}
 #bPause{position:fixed;top:12px;right:12px;font-size:16px;padding:10px 16px;z-index:5}
@@ -105,6 +106,7 @@ table.hist td{padding:4px}
 <div id="track" hidden><span class="end">META</span></div>
 <div id="big" hidden></div>
 <div id="laneWarn" hidden></div>
+<div id="tip" hidden></div>
 
 <div class="overlay" id="menu">
   <div class="panel">
@@ -121,6 +123,7 @@ table.hist td{padding:4px}
       <label>Adversários<select id="optDiff"><option value="0">Fácil</option><option value="1" selected>Normal</option><option value="2">Difícil</option><option value="3">Campeão</option></select></label>
       <label class="inline" id="optLaneBox" style="grid-column:1/-1"><input type="checkbox" id="optLane" checked> Regra da pista: desclassificado se saíres da tua pista mais de 3 s (só provas de pista)</label>
       <label class="inline" style="grid-column:1/-1"><input type="checkbox" id="optAdapt" checked> Adversários adaptam-se à minha forma (usa os meus melhores tempos recentes)</label>
+      <label class="inline" style="grid-column:1/-1"><input type="checkbox" id="optSound" checked> Som (remadas, água, partida e público)</label>
       <label>Cor do kayak<input type="color" id="optCol" value="#ff4d3d"></label>
       <label>Sensibilidade<input type="range" id="sens" min="1" max="10" value="5"></label>
     </div>
@@ -162,6 +165,7 @@ table.hist td{padding:4px}
       <button id="bResume">Continuar</button>
       <button id="bRestart" class="alt">Recomeçar a prova</button>
       <button id="bQuit" class="alt">Sair para o menu</button>
+      <button id="bSound" class="alt">Som: ligado</button>
     </div>
     <p class="note" id="pKeys">Tecla P ou Esc também faz pausa</p>
   </div>
@@ -3904,10 +3908,22 @@ function labelSprite(text,bg,fg,w=256){
 /* --- pedras --- */
 let rocks=[],rockMeshes=[];
 const rockMat=new T.MeshLambertMaterial({color:0x7a828a}),foamMat=new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.55});
+/* --- prova de fundo: portagens e boias de passagem obrigatória --- */
+const PORT_LEN=2400;   // 60 m a correr na margem com o barco à cabeça
+let ports=[],buoys=[];
+function portageList(type,LEN){if(type!=='fundo')return [];const n=Math.max(1,Math.round(LEN/PX_M/2000)),a=[];
+  for(let k=1;k<=n;k++)a.push(Math.round(LEN*k/(n+1)/400)*400);return a;}
+function buoyList(type,LEN,ports){if(type!=='fundo')return [];const a=[];seed=21;
+  for(let m=400;m<LEN/PX_M-200;m+=700){const y=m*PX_M;
+    if(ports.some(p=>y>p-6000&&y<p+PORT_LEN+6000))continue;
+    a.push({y,x:cx(y)+(rnd()<0.5?-1:1)*40,pass:rnd()<0.5?-1:1});}   // pass -1: passar pela esquerda (x menor)
+  return a;}
 function makeRocks(LEN){
   rockMeshes.forEach(m=>scene.remove(m));rockMeshes=[];rocks=[];seed=11;
   if(!CURVY)return;  // na pista não há pedras
-  for(let y=1200;y<LEN-500;y+=500+rnd()*500){const r=26+rnd()*20;rocks.push({y,x:cx(y)+(rnd()-.5)*2*(HALF-150),r});}  // deixa sempre espaço até à margem
+  for(let y=1200;y<LEN-500;y+=500+rnd()*500){const r=26+rnd()*20;
+    if(ports.some(p=>y>p-1500&&y<p+PORT_LEN+1500)||buoys.some(b=>Math.abs(b.y-y)<900))continue;  // nada de pedras junto às portagens e boias
+    rocks.push({y,x:cx(y)+(rnd()-.5)*2*(HALF-150),r});}  // deixa sempre espaço até à margem
   for(const r of rocks){
     const g=new T.Group();const m=new T.Mesh(new T.DodecahedronGeometry(tx(r.r),0),rockMat);m.scale.y=0.6;m.rotation.set(r.y,r.x,0);m.castShadow=true;g.add(m);
     const f=new T.Mesh(new T.RingGeometry(tx(r.r)*0.95,tx(r.r)*1.35,20),foamMat);f.rotation.x=-Math.PI/2;f.position.y=0.03;g.add(f);
@@ -3967,6 +3983,22 @@ function buildWorld(type,LEN){
     const sp=labelSprite(txt,'#ffffff','#10202b');sp.position.set(tx(cx(y)+HALF+70),2.2,tz(y));sp.scale.multiplyScalar(2);world.add(sp);
   }
   placeGate(gStart,-60);placeGate(gEnd,LEN);
+  if(CURVY){
+    const concrete=new T.MeshLambertMaterial({color:0x9aa1a8}),wood=new T.MeshLambertMaterial({color:0x8a5a2b}),dirt=new T.MeshLambertMaterial({color:0xb08a5a}),
+      foam=new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.8}),orange=new T.MeshLambertMaterial({color:0xff7a1a});
+    for(const p of ports){
+      const yw=p+PORT_LEN/2,w=tx(RW+90);
+      const weir=new T.Mesh(new T.BoxGeometry(w,0.9,1.4),concrete);weir.position.set(tx(cx(yw)),0.2,tz(yw));weir.rotation.y=-dir(yw);weir.castShadow=true;world.add(weir);
+      const fo=new T.Mesh(new T.BoxGeometry(w,0.08,2.5),foam);fo.position.set(tx(cx(yw-90)),0.04,tz(yw-90));fo.rotation.y=-dir(yw);world.add(fo);
+      for(const yy of [p,p+PORT_LEN]){const pt=new T.Mesh(new T.BoxGeometry(3,0.3,5),wood);pt.position.set(tx(cx(yy)+HALF+10),0.2,tz(yy));pt.rotation.y=-dir(yy);pt.castShadow=true;world.add(pt);}
+      for(let yy=p;yy<p+PORT_LEN;yy+=150){const seg=new T.Mesh(new T.BoxGeometry(2.6,0.05,4.2),dirt);seg.position.set(tx(cx(yy)+HALF+70),0.67,tz(yy));seg.rotation.y=-dir(yy);seg.receiveShadow=true;world.add(seg);}
+      const sp=labelSprite('PORTAGEM','#ff7a1a','#ffffff',320);sp.position.set(tx(cx(p-300)+HALF+120),4.5,tz(p-300));sp.scale.multiplyScalar(1.3);world.add(sp);
+    }
+    for(const b of buoys){
+      const m=new T.Mesh(new T.SphereGeometry(0.55,16,12),orange);m.position.set(tx(b.x),0.25,tz(b.y));m.castShadow=true;world.add(m);
+      const sp=labelSprite(b.pass<0?'◀ passa aqui':'passa aqui ▶','#ff7a1a','#ffffff',360);sp.position.set(tx(b.x),2.2,tz(b.y));sp.scale.multiplyScalar(1.4);world.add(sp);
+    }
+  }
 }
 
 /* ================= KAYAK ================= */
@@ -3999,14 +4031,25 @@ function makeBoat(col,vest,label){
   const bladeM=new T.MeshLambertMaterial({color:0x22272d});
   for(const s of[-1,1]){const b=new T.Mesh(new T.SphereGeometry(1,12,8),bladeM);b.scale.set(0.24,0.1,0.016);b.position.x=s*0.98;b.rotation.x=s*0.5;b.castShadow=true;paddle.add(b);}
   const arms=[limb(),limb(),limb(),limb()];arms.forEach(a=>body.add(a));
+  // atleta de pé (portagem): pernas, tronco, cabeça e braços levantados a segurar o barco
+  const runner=new T.Group();runner.visible=false;root.add(runner);
+  const legs=[-1,1].map(s=>{const hip=new T.Group();hip.position.set(s*0.1,0.85,0);const l=new T.Mesh(new T.CylinderGeometry(0.06,0.05,0.85,6),dark);l.position.y=-0.42;l.castShadow=true;hip.add(l);runner.add(hip);return hip;});
+  const rt=new T.Mesh(new T.CylinderGeometry(0.16,0.18,0.6,10),vm);rt.position.y=1.15;rt.castShadow=true;runner.add(rt);
+  const rh=new T.Mesh(new T.SphereGeometry(0.12,12,8),skin);rh.position.y=1.58;runner.add(rh);
+  for(const s of[-1,1]){const a=new T.Mesh(new T.CylinderGeometry(0.045,0.05,0.6,6),skin);a.position.set(s*0.2,1.62,0);runner.add(a);}
   let sp=null;if(label){sp=labelSprite(label,'rgba(6,28,42,.8)','#fff');sp.scale.multiplyScalar(0.5);sp.position.y=1.7;root.add(sp);}
   scene.add(root);
-  return {root,body,hull,hullBox,torso,paddle,arms,hg,custom:null,label:sp};
+  return {root,body,hull,hullBox,torso,paddle,arms,hg,custom:null,label:sp,runner,legs};
 }
 const UP=new T.Vector3(0,1,0),va=new T.Vector3(),vb=new T.Vector3();
 const SH=[new T.Vector3(-0.2,0.62,0.25),new T.Vector3(0.2,0.62,0.25)];
 function setLimb(m,a,b){m.position.copy(a).add(b).multiplyScalar(0.5);vb.copy(b).sub(a);m.scale.set(1,vb.length(),1);m.quaternion.setFromUnitVectors(UP,vb.normalize());}
 function poseBoat(v,b,time){
+  const carry=!!b.port;
+  v.runner.visible=carry;v.torso.visible=!carry;v.paddle.visible=!carry;v.arms.forEach(a=>a.visible=!carry);
+  if(carry){const ph=time*(4+b.port.v/30);v.legs[0].rotation.x=Math.sin(ph)*0.7;v.legs[1].rotation.x=-Math.sin(ph)*0.7;
+    v.body.position.y=1.85+Math.abs(Math.sin(ph))*0.05;v.body.rotation.z=0;v.root.position.y=0.67;return;}
+  v.root.position.y=0;
   const p=Math.min(1,b.st.t/0.6),s=b.st.side||1,on=b.st.t<0.6;
   const yaw=on?s*0.7*(1-2*p):0.08*Math.sin(time*1.5),roll=on?-s*0.6*Math.sin(p*Math.PI):0;
   v.paddle.rotation.set(0,yaw,roll);v.torso.rotation.y=yaw*0.45;
@@ -4083,22 +4126,66 @@ function aiPlan(){
 }
 let TYPE='pista',LEN=8000,boats=[],player,diff=1,mode='key',state='menu',raceT=0,count=0,shake=0,lastSide=0,lastStrokeT=-9,camA=0;
 function reset(){
-  TYPE=$('optType').value;LEN=+$('optLen').value*PX_M;diff=+$('optDiff').value;buildWorld(TYPE,LEN);makeRocks(LEN);
+  TYPE=$('optType').value;LEN=+$('optLen').value*PX_M;diff=+$('optDiff').value;
+  CURVY=TYPE==='fundo'?1:0;ports=portageList(TYPE,LEN);buoys=buoyList(TYPE,LEN,ports);
+  buildWorld(TYPE,LEN);makeRocks(LEN);
   const plan=aiPlan();
   boats=NAMES.map((n,i)=>({name:n,x:cx(0)+LANES[i],y:-60,a:dir(0),v:0,ai:i>0,lane:LANES[i],
     ...(i?plan(i):{rate:0,strat:STRATS[1],nz:0}),kick:60,phase:Math.random(),side:1,st:{side:0,t:9},fin:null,v3:views[i]}));
   player=boats[0];raceT=0;lastSide=0;camA=player.a;
 }
 function bladePos(b,side){va.set(side*1.0,-0.6,0);b.v3.paddle.localToWorld(va);va.y=0.05;return va.clone();}
+/* ================= SOM (sintetizado com Web Audio: sem ficheiros) ================= */
+const SFX=(()=>{
+  let ctx=null,master=null,amb=null,crowd=null,nb=null,on=true;
+  try{on=localStorage.getItem('pagaia-som')!=='0';}catch(e){}
+  function init(){if(ctx)return;const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+    ctx=new C();master=ctx.createGain();master.gain.value=on?0.8:0;master.connect(ctx.destination);}
+  const noise=()=>{if(nb)return nb;nb=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);const d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return nb;};
+  function burst({dur=0.3,f=1200,q=1,type='bandpass',gain=0.5,attack=0.01,to}){
+    if(!ctx||!on)return;const t=ctx.currentTime,s=ctx.createBufferSource(),fl=ctx.createBiquadFilter(),g=ctx.createGain();
+    s.buffer=noise();fl.type=type;fl.frequency.setValueAtTime(f,t);fl.Q.value=q;if(to)fl.frequency.exponentialRampToValueAtTime(to,t+dur);
+    g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(gain,t+attack);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    s.connect(fl);fl.connect(g);g.connect(master);s.start(t,Math.random()*1.5);s.stop(t+dur+0.05);}
+  function tone({f=440,dur=0.2,type='sine',gain=0.3,to}){
+    if(!ctx||!on)return;const t=ctx.currentTime,o=ctx.createOscillator(),g=ctx.createGain();
+    o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+dur);
+    g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(gain,t+0.01);g.gain.setValueAtTime(gain,t+dur*0.7);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    o.connect(g);g.connect(master);o.start(t);o.stop(t+dur+0.05);}
+  function loop(filterType,f,q){const s=ctx.createBufferSource(),fl=ctx.createBiquadFilter(),g=ctx.createGain();
+    s.buffer=noise();s.loop=true;fl.type=filterType;fl.frequency.value=f;fl.Q.value=q;g.gain.value=0;s.connect(fl);fl.connect(g);g.connect(master);s.start();return {s,g};}
+  return {
+    resume(){init();if(ctx&&ctx.state==='suspended')ctx.resume();},
+    pause(v){if(ctx)v?ctx.suspend():ctx.resume();},
+    stroke(vol=1){burst({dur:0.35,f:900,q:0.8,gain:0.45*vol,to:280});setTimeout(()=>burst({dur:0.22,f:2600,q:1.5,gain:0.14*vol}),70);},
+    beep(){tone({f:660,dur:0.18,type:'square',gain:0.1});},
+    go(){tone({f:1320,dur:0.7,type:'square',gain:0.12});},
+    thud(){tone({f:130,dur:0.25,gain:0.5,to:50});burst({dur:0.2,f:420,gain:0.3});},
+    rock(){tone({f:95,dur:0.3,gain:0.6,to:40});burst({dur:0.45,f:650,gain:0.4,to:200});},
+    bank(){burst({dur:0.35,f:320,q:0.7,type:'lowpass',gain:0.35});},
+    warn(){tone({f:900,dur:0.12,type:'triangle',gain:0.14});},
+    buzz(){tone({f:170,dur:1.0,type:'sawtooth',gain:0.14});},
+    finish(){[784,988,1175,1568].forEach((f,i)=>setTimeout(()=>tone({f,dur:0.28,type:'triangle',gain:0.14}),i*120));},
+    step(){burst({dur:0.08,f:250,q:1,type:'lowpass',gain:0.3});},
+    water(start){if(!ctx)return;if(start){if(!amb)amb=loop('lowpass',480,0.5);amb.g.gain.setTargetAtTime(on?0.07:0,ctx.currentTime,0.5);}
+      else if(amb)amb.g.gain.setTargetAtTime(0,ctx.currentTime,0.3);},
+    crowd(level){if(!ctx)return;if(!crowd)crowd=loop('bandpass',1100,0.6);
+      crowd.g.gain.setTargetAtTime(on?level*0.2*(0.75+0.5*Math.random()):0,ctx.currentTime,0.4);},
+    setOn(v){on=v;try{localStorage.setItem('pagaia-som',v?'1':'0');}catch(e){}if(master)master.gain.value=v?0.8:0;},
+    get on(){return on;}
+  };
+})();
+function runStep(){const P=player.port;P.v=Math.min(220,P.v+45);SFX.step();player.st={side:0,t:9};}
 function stroke(side,info){
   if(state!=='race'||paused)return null;
+  if(player.port){runStep();return null;}
   const p=player,now=raceT;
   if(side===lastSide&&now-lastStrokeT<0.22&&!(info&&info.src==='erg'))return null;
   const power=(side===lastSide&&now-lastStrokeT<0.4)?35:70;
   const q=info&&info.q?info.q:1;  // qualidade da remada (amplitude medida pela câmara)
   if(mode!=='erg')p.v+=power*q*(mode==='cam'?1.6:1)*Math.max(0,1-p.v/VMAX);p.a+=-side*0.1;p.st={side,t:0};
   lastSide=side;lastStrokeT=now;flash[side<0?0:1]=1;
-  setTimeout(()=>splashAt(bladePos(p,side),12),200);
+  setTimeout(()=>{splashAt(bladePos(p,side),12);SFX.stroke();},200);
   const rec={t:now,side,src:info&&info.src||mode,amp:null,rot:null,hr:bt.hr||null,w:info&&info.w||null,spm:info&&info.spm||null};if(sess)sess.strokes.push(rec);return rec;
 }
 
@@ -4356,10 +4443,12 @@ async function startCam(){
 }
 
 /* ================= CICLO ================= */
+let lastN=0,crowdT=0;
 function startRace(m){
+  lastN=0;SFX.resume();SFX.water(true);SFX.crowd(0);
   mode=m;reset();$('menu').hidden=true;$('results').hidden=true;$('hud').hidden=false;
   $('camBox').hidden=mode!=='cam';$('keys').hidden=mode!=='key';
-  noise=0;noiseN=0;state='count';count=2.999;sess={strokes:[],hr:[]};curRec=null;prevAmp=35;laneOut=0;$('laneWarn').hidden=true;
+  noise=0;noiseN=0;state='count';count=2.999;sess={strokes:[],hr:[]};curRec=null;prevAmp=35;laneOut=0;$('laneWarn').hidden=true;showTip('',null,0);
   ['mCad','mSym','mRot','mHr','mW'].forEach(id=>$(id).hidden=true);$('mHr').style.background='';
   setView(false);$('bView').hidden=false;$('track').hidden=false;dots[0].style.background=$('optCol').value;
   paused=false;$('pause').hidden=true;$('bPause').hidden=false;
@@ -4380,6 +4469,7 @@ function boatAxis(b){const sx=Math.sin(b.a)*BOAT_HALF,sy=Math.cos(b.a)*BOAT_HALF
 function boatHits(dt){
   for(let i=0;i<boats.length;i++)for(let j=i+1;j<boats.length;j++){
     const A=boats[i],B=boats[j];
+    if(A.port||B.port)continue;
     if(Math.abs(A.y-B.y)>2*BOAT_HALF+2*BOAT_R||Math.abs(A.x-B.x)>2*BOAT_HALF)continue;
     const [px,py,qx,qy]=segClosest(...boatAxis(A),...boatAxis(B));
     let nx=px-qx,ny=py-qy,d=Math.hypot(nx,ny);
@@ -4392,20 +4482,42 @@ function boatHits(dt){
     A.v*=Math.pow(0.25,dt);B.v*=Math.pow(0.25,dt);
     const side=Math.sign(nx)||1;A.a+=side*dt*0.8;B.a-=side*dt*0.8;
     A.hitT=B.hitT=raceT;
-    if(A===player||B===player){if(shake<0.15)splashAt(new T.Vector3(tx((px+qx)/2),0.3,tz((py+qy)/2)),10);shake=Math.max(shake,0.3);}
+    if(A===player||B===player){if(shake<0.15){SFX.thud();}if(shake<0.15)splashAt(new T.Vector3(tx((px+qx)/2),0.3,tz((py+qy)/2)),10);shake=Math.max(shake,0.3);}
   }
 }
-const LANE_HALF=45,LANE_RULE_S=3;let laneOut=0;   // pistas de 90 unidades (2,25 m) entre linhas de boias
+let tipT=0;
+function showTip(t,col,secs){if(!t){$('tip').hidden=true;tipT=0;return;}if(tipT>0.35&&secs<1)return;$('tip').hidden=false;$('tip').textContent=t;$('tip').style.background=col;tipT=secs;}
+const LANE_HALF=45,LANE_RULE_S=3;let laneOut=0,laneBeep=-1;   // pistas de 90 unidades (2,25 m) entre linhas de boias
 function rockGap(b,r){ // vetor do ponto mais próximo do eixo do barco (proa-popa) até à pedra
   const sx=Math.sin(b.a),sy=Math.cos(b.a);let t=(r.x-b.x)*sx+(r.y-b.y)*sy;t=Math.max(-100,Math.min(100,t));
   return [r.x-(b.x+sx*t),r.y-(b.y+sy*t)];
 }
 function update(dt,time){
   if(state==='count'){count-=dt;const n=Math.ceil(count);$('big').hidden=false;$('big').textContent=n>0?n:'JÁ!';
-    if(count<=0){state='race';setTimeout(()=>{$('big').hidden=true},600);}}
+    if(n!==lastN&&n>0){lastN=n;SFX.beep();}
+    if(count<=0){state='race';SFX.go();setTimeout(()=>{$('big').hidden=true},600);}}
   const racing=state==='race'||state==='finish';
   if(racing)raceT+=dt;
   for(const b of boats){
+    if(racing&&!b.fin){
+      // entrada na portagem: o barco sai da água no pontão
+      const pNext=ports[b.portIdx||0];
+      if(!b.port&&pNext!=null&&b.y>=pNext-60){b.port={end:pNext+PORT_LEN,v:b.ai?130+Math.random()*40:Math.max(60,b.v*0.4)};b.v=0;
+        if(b===player){SFX.step();showTip('PORTAGEM! Toca ou rema depressa para correr com o barco','#ff7a1a',99);}}
+      if(b.port){
+        const P=b.port;
+        if(b.ai||mode==='erg')P.v=b.ai?P.v:150; else P.v*=Math.pow(0.35,dt);   // jogador: cada passada acelera (ver runStep)
+        b.y+=P.v*dt;b.x+=(cx(b.y)+HALF+70-b.x)*Math.min(1,dt*4);b.a=dir(b.y);
+        if(b.y>=P.end){b.port=null;b.portIdx=(b.portIdx||0)+1;b.x=cx(b.y)+HALF-70;b.v=90;b.a=dir(b.y)-0.3;if(b===player)showTip('',null,0);}
+        if(!b.fin&&b.y>=LEN)b.fin=raceT+(b.pen||0);
+        b.st.t+=dt;continue;
+      }
+      // boias de passagem obrigatória
+      const bu=buoys[b.buoyIdx||0];
+      if(bu&&b.y>=bu.y){const ok=bu.pass<0?b.x<bu.x:b.x>bu.x;b.buoyIdx=(b.buoyIdx||0)+1;
+        if(!ok){b.pen=(b.pen||0)+10;if(b===player){SFX.warn();SFX.warn();showTip('Boia falhada! +10 s de penalização','#c0261b',2.5);}}}
+      else if(bu&&b===player&&bu.y-b.y<1400)showTip(bu.pass<0?'Boia: passa pela ESQUERDA ◀':'Boia: passa pela DIREITA ▶','#1a6fa0',0.3);
+    }
     if(racing){
       if(b.ai&&!b.fin){
         const gap=(player.y-b.y)/PX_M;b.push=gap>8?Math.min(1.12,1+gap*0.006):gap<-15?0.96:1;
@@ -4413,7 +4525,7 @@ function update(dt,time){
         b.nz+=(Math.random()-0.5)*0.4*dt-b.nz*0.3*dt;
         b.phase+=dt*b.rate*(1+b.nz)/b.strat.f(Math.min(1,Math.max(0,b.y/LEN)));
         if(b.phase>=1){b.phase-=1;b.side*=-1;b.v+=b.kick*b.push*Math.max(0,1-b.v/VMAX);b.st={side:b.side,t:0};const bb=b;setTimeout(()=>splashAt(bladePos(bb,bb.side),6),200);}
-        let tX=cx(b.y+300)+b.lane;
+        let tX=cx(b.y+300)+b.lane;const nb=buoys[b.buoyIdx||0];if(nb&&nb.y-b.y<900&&nb.y>b.y)tX=nb.x+nb.pass*90;
         for(const r of rocks)if(r.y>b.y&&r.y-b.y<600&&Math.abs(r.x-tX)<r.r+60)tX+=r.x<tX?r.r+70:-(r.r+70);
         const want=Math.atan2(tX-b.x,300);b.a+=(want-b.a)*Math.min(1,dt*2.5);
       }
@@ -4422,39 +4534,44 @@ function update(dt,time){
         // RowErg: velocidade real do monitor PM5; direção automática (segue a pista e desvia das pedras)
         const fresh=performance.now()-bt.ergAt<3000,tv=fresh&&!b.fin?Math.max(0,bt.ergV*PX_M-15):0;
         b.v+=(tv-b.v)*Math.min(1,dt*2);
-        let tX=cx(b.y+300)+b.lane;for(const r of rocks)if(r.y>b.y&&r.y-b.y<600&&Math.abs(r.x-tX)<r.r+60)tX+=r.x<tX?r.r+70:-(r.r+70);
+        let tX=cx(b.y+300)+b.lane;const nb=buoys[b.buoyIdx||0];if(nb&&nb.y-b.y<900&&nb.y>b.y)tX=nb.x+nb.pass*90;for(const r of rocks)if(r.y>b.y&&r.y-b.y<600&&Math.abs(r.x-tX)<r.r+60)tX+=r.x<tX?r.r+70:-(r.r+70);
         b.a+=(Math.atan2(tX-b.x,300)-b.a)*Math.min(1,dt*2.5);
       }else{
-      if(!b.ai){const help=[1.4,0.7,0.35,0.2][diff];b.a+=(dir(b.y)-b.a)*Math.min(1,dt*help);}
+      if(!b.ai){const help=[1.4,0.7,0.35,0.2][diff];let want=dir(b.y);
+        const nb=buoys[b.buoyIdx||0];if(diff<2&&nb&&nb.y>b.y&&nb.y-b.y<900)want=Math.atan2(nb.x+nb.pass*90-b.x,300);  // Fácil/Normal: a ajuda aponta para o lado certo da boia
+        b.a+=(want-b.a)*Math.min(1,dt*help*(want===dir(b.y)?1:2));}
       b.v*=Math.pow(0.55,dt);
       }
       const y0=b.y;
       b.y+=(b.v*Math.cos(b.a)+15)*dt;b.x+=b.v*Math.sin(b.a)*dt;
       const off=b.x-cx(b.y),lim=HALF-30;
-      if(Math.abs(off)>lim){b.x=cx(b.y)+Math.sign(off)*lim;if(!b.ai){b.v*=Math.pow(0.1,dt);shake=0.25;}b.a-=Math.sign(off)*dt*1.5;}
+      if(Math.abs(off)>lim){b.x=cx(b.y)+Math.sign(off)*lim;if(!b.ai){b.v*=Math.pow(0.1,dt);if(shake<0.1)SFX.bank();shake=0.25;}b.a-=Math.sign(off)*dt*1.5;}
       for(const r of rocks){if(Math.abs(r.y-b.y)>160)continue;const [dx,dy]=rockGap(b,r),dd=Math.hypot(dx,dy)||1,min=r.r+12;
         if(dd<min){const k=min-dd;b.x-=dx/dd*k+(dx>0?1:-1)*80*dt;b.y-=dy/dd*k;
-          if(!b.ai){b.v*=Math.pow(0.2,dt*4);if(shake<0.2)splashAt(new T.Vector3(tx(r.x),0.3,tz(r.y)),14);shake=0.4;}}}
+          if(!b.ai){b.v*=Math.pow(0.2,dt*4);if(shake<0.2)SFX.rock();if(shake<0.2)splashAt(new T.Vector3(tx(r.x),0.3,tz(r.y)),14);shake=0.4;}}}
       // proteção: se o barco não avança apesar de remar, solta-o para o centro do rio
       if(!b.fin&&b.v>50&&b.y-y0<20*dt&&!(raceT-(b.hitT??-9)<0.6)){b.stuck=(b.stuck||0)+dt;if(b.stuck>1.5){b.x+=(cx(b.y)-b.x)*0.4;b.y+=30;b.a=dir(b.y);b.stuck=0;}}else b.stuck=0;
-      if(!b.fin&&b.y>=LEN)b.fin=raceT;
+      if(!b.fin&&b.y>=LEN)b.fin=raceT+(b.pen||0);
     }
     b.st.t+=dt;
   }
   if(racing)boatHits(dt);
+  if(tipT>0&&tipT<90){tipT-=dt;if(tipT<=0)$('tip').hidden=true;}
   for(const b of boats){const v=b.v3;v.root.position.set(tx(b.x),0,tz(b.y));v.root.rotation.y=-b.a;poseBoat(v,b,time);}
   // regra da pista: o centro do barco não pode passar a linha de boias da sua pista mais de 3 s seguidos
   if(state==='race'&&TYPE==='pista'&&$('optLane').checked&&!player.fin&&!player.dsq){
     const off=player.x-cx(player.y)-player.lane;
     if(Math.abs(off)>LANE_HALF){
-      laneOut+=dt;const left=Math.max(0,Math.ceil(LANE_RULE_S-laneOut));
+      laneOut+=dt;const left=Math.max(0,Math.ceil(LANE_RULE_S-laneOut));if(left!==laneBeep){laneBeep=left;if(left>0)SFX.warn();}
       $('laneWarn').hidden=false;$('laneWarn').innerHTML=`Volta à tua pista! ${left}<small>Estás ${off<0?'à esquerda':'à direita'} da tua pista</small>`;
-      if(laneOut>=LANE_RULE_S){player.dsq=true;$('laneWarn').hidden=true;state='finish';
+      if(laneOut>=LANE_RULE_S){player.dsq=true;SFX.buzz();SFX.crowd(0);$('laneWarn').hidden=true;state='finish';
         $('big').hidden=false;$('big').style.fontSize='min(12vw,110px)';$('big').textContent='DESCLASSIFICADO';
         setTimeout(()=>{$('big').hidden=true;$('big').style.fontSize='';showResults();},2200);}
-    }else{laneOut=0;$('laneWarn').hidden=true;}
+    }else{laneOut=0;laneBeep=-1;$('laneWarn').hidden=true;}
   }
-  if(state==='race'&&player.fin){state='finish';$('laneWarn').hidden=true;setTimeout(showResults,1800);}
+  if(state==='race'&&player.fin){state='finish';$('laneWarn').hidden=true;SFX.finish();SFX.crowd(1);setTimeout(showResults,1800);}
+  // público: cresce nos últimos 300 m das provas de pista
+  if(state==='race'&&TYPE==='pista'&&(crowdT-=dt)<=0){crowdT=0.5;const left=(LEN-player.y)/PX_M;SFX.crowd(left<300?Math.min(1,(300-left)/300)*0.8+0.1:0.05);}
   for(const s of spray)if(s.l>0){s.l-=dt;s.v.y-=9*dt;s.m.position.addScaledVector(s.v,dt);if(s.l<=0||s.m.position.y<-0.1){s.m.visible=false;s.l=0;}}
   flash=flash.map(f=>f-dt*3);shake=Math.max(0,shake-dt);
   wTex.offset.y=-time*0.025;wTex.offset.x=Math.sin(time*0.3)*0.02;
@@ -4484,7 +4601,7 @@ function update(dt,time){
   if(racing||state==='count'){
     const order=[...boats].sort((a,b)=>(a.fin??1e9)-(b.fin??1e9)||b.y-a.y);
     $('hPos').textContent=(order.indexOf(player)+1)+'º/4';
-    $('hTime').textContent=fmtT(player.fin??raceT).replace(/(\.\d)\d s$/,'$1 s');
+    $('hTime').textContent=fmtT(player.fin??raceT).replace(/(\.\d)\d s$/,'$1 s')+(player.pen&&!player.fin?' +'+player.pen+'s':'');
     const left=Math.max(0,(LEN-player.y)/PX_M);$('hDist').textContent=left>=1000?(left/1000).toLocaleString('pt-PT',{minimumFractionDigits:2,maximumFractionDigits:2})+' km':Math.ceil(left)+' m';
     $('hSpd').textContent=Math.round((player.v+(mode==='erg'&&player.v>0?15:0))/PX_M*3.6)+' km/h';
     const now=performance.now(),hrOk=bt.hr&&now-bt.hrAt<5000;
@@ -4498,11 +4615,11 @@ function update(dt,time){
   }
 }
 function showResults(){
-  state='done';
-  const est=b=>b.fin??raceT+(LEN-b.y)/Math.max(60,b.v+15);
+  state='done';SFX.water(false);setTimeout(()=>SFX.crowd(0),2500);
+  const est=b=>b.fin??raceT+(b.pen||0)+(LEN-b.y)/Math.max(60,b.v+15);
   const order=[...boats].sort((a,b)=>(a.dsq?1:0)-(b.dsq?1:0)||est(a)-est(b)),pos=order.indexOf(player)+1;
   $('rTitle').textContent=player.dsq?'Desclassificado':pos===1?'Ganhaste a corrida!':pos+'º lugar';
-  $('rTable').innerHTML=order.map((b,i)=>`<tr class="${b===player?'me':''}"><td>${b.dsq?'DSQ':(i+1)+'º'} ${b.name}${b.ai?` <small style="opacity:.6">(${b.strat.n})</small>`:''}</td><td>${b.dsq?'saiu da pista':fmtT(est(b))}</td></tr>`).join('');
+  $('rTable').innerHTML=order.map((b,i)=>`<tr class="${b===player?'me':''}"><td>${b.dsq?'DSQ':(i+1)+'º'} ${b.name}${b.pen?` <small style="color:#c0261b">(+${b.pen} s boias)</small>`:''}${b.ai?` <small style="opacity:.6">(${b.strat.n})</small>`:''}</td><td>${b.dsq?'saiu da pista':fmtT(est(b))}</td></tr>`).join('');
   const key=recKey(TYPE,LEN);
   if(player.dsq)$('rNote').textContent='Ficaste fora da tua pista mais de 3 segundos. Nas provas de pista isso dá desclassificação. Sem recorde.';
   else try{const best=+localStorage.getItem(key)||null;if(!best||player.fin<best){localStorage.setItem(key,player.fin);$('rNote').textContent=best?'Novo recorde pessoal!':'Primeiro recorde guardado.';}else $('rNote').textContent='O teu recorde: '+fmtT(best);}catch(e){$('rNote').textContent='';}
@@ -4541,7 +4658,7 @@ $('bKey').onclick=()=>startRace('key');
 $('bErgPlay').onclick=()=>{mode='erg';restartRace();};
 if(matchMedia('(pointer:coarse)').matches){$('bKey').textContent='Jogar com toques';$('keys').textContent='Toca no lado esquerdo ou direito do ecrã para remar';}
 function restartRace(){if(mode==='erg')bt.ergStrokes=-1;startRace(mode);}
-function goMenu(){paused=false;['results','pause','camBox','keys','hud','bView','track','laneWarn','big','bPause'].forEach(id=>$(id).hidden=true);setView(false);state='menu';reset();$('menu').hidden=false;showBest();}
+function goMenu(){SFX.water(false);SFX.crowd(0);paused=false;['results','pause','camBox','keys','hud','bView','track','laneWarn','big','bPause','tip'].forEach(id=>$(id).hidden=true);setView(false);state='menu';reset();$('menu').hidden=false;showBest();}
 $('bAgain').onclick=restartRace;
 $('bMenu').onclick=goMenu;
 /* --- pausa --- */
@@ -4549,13 +4666,16 @@ let paused=false;
 const canPause=()=>state==='count'||state==='race';
 function setPause(on){
   if(on&&!canPause())return;
-  paused=on;$('pause').hidden=!on;$('bPause').hidden=on;
+  paused=on;$('pause').hidden=!on;$('bPause').hidden=on;SFX.pause(on);
   if(on)$('pInfo').textContent=state==='count'?'A prova ainda não começou.':`${TYPE==='fundo'?'Fundo':'Pista'} ${fmtD(LEN/PX_M)} · ${fmtT(raceT)} · faltam ${Math.max(0,Math.ceil((LEN-player.y)/PX_M))} m`;
 }
 $('bPause').onclick=()=>setPause(true);
 $('bResume').onclick=()=>setPause(false);
 $('bRestart').onclick=()=>{setPause(false);restartRace();};
 $('bQuit').onclick=goMenu;
+function soundUI(){$('optSound').checked=SFX.on;$('bSound').textContent='Som: '+(SFX.on?'ligado':'desligado');}
+$('optSound').onchange=e=>{SFX.setOn(e.target.checked);soundUI();};
+$('bSound').onclick=()=>{SFX.setOn(!SFX.on);soundUI();};soundUI();
 if(matchMedia('(pointer:coarse)').matches)$('pKeys').hidden=true;
 // pausa automática ao mudar de janela ou atender uma chamada
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&canPause()&&!paused)setPause(true);});
