@@ -52,6 +52,7 @@ ADVERSÁRIOS QUE TE ACOMPANHAM
 • Adaptam-se aos teus melhores tempos recentes, para que cada corrida seja um desafio.
 
 E MAIS
+• Jogo online: cada um no seu telemóvel, com um código de sala.
 • Modo de 2 jogadores em ecrã dividido.
 • Também se joga com toques no ecrã ou com o teclado.
 • Escolhe a cor do teu kayak.
@@ -116,6 +117,7 @@ OPPONENTS THAT KEEP UP
 • They adapt to your recent best times, so every race is a challenge.
 
 AND MORE
+• Online play: each on their own phone, with a room code.
 • 2-player split-screen mode.
 • Also playable with touch or keyboard.
 • Choose your kayak colour.
@@ -132,7 +134,7 @@ The camera image is analysed only on your device and is never recorded or sent. 
 
 **Google Play · Segurança dos dados**
 - A app recolhe ou partilha dados de utilizadores? **Não**
-- (A câmara é processada no aparelho e não sai dele; o Bluetooth só lê valores para mostrar.)
+- (A câmara é processada no aparelho e não sai dele; o Bluetooth só lê valores para mostrar. No jogo online, os aparelhos trocam apenas dados do jogo diretamente entre si e nada é guardado; isto não conta como recolha pela app.)
 
 **Google Play · Classificação de conteúdo** (questionário IARC)
 - Categoria: **Jogo**. Violência, linguagem, drogas, jogo a dinheiro, conteúdo sexual: **Não** em tudo. Interação entre utilizadores: **Não**. Resultado esperado: **PEGI 3 / Todos**.

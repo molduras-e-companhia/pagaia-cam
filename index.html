@@ -161,6 +161,7 @@ table.hist td{padding:4px}
     <div class="btns">
       <button id="b2Key" class="alt">2 jogadores · teclado/toques</button>
       <button id="b2Cam" class="alt">2 jogadores · câmara</button>
+      <button id="bOnline">Jogar online · cada um no seu telemóvel</button>
     </div>
     <p class="note" id="best"></p>
   </div>
@@ -178,6 +179,25 @@ table.hist td{padding:4px}
       <button id="bSound" class="alt">Som: ligado</button>
     </div>
     <p class="note" id="pKeys">Tecla P ou Esc também faz pausa</p>
+  </div>
+</div>
+<div class="overlay" id="online" hidden>
+  <div class="panel" style="max-width:460px">
+    <h2>Jogar online</h2>
+    <p>Cada um no seu aparelho, ligados pela internet. Quem cria a sala escolhe a prova, a distância e o nível no menu.</p>
+    <label>O teu controlo<select id="onCtl"><option value="key">Toques / teclado</option><option value="cam">Câmara</option></select></label>
+    <div class="btns"><button id="onHost">Criar sala</button><button id="onJoinBtn" class="alt">Entrar numa sala</button></div>
+    <div id="onJoinBox" hidden>
+      <label style="margin-top:10px">Código da sala<input id="onCode" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" style="font:inherit;font-size:28px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;padding:6px 10px;border-radius:12px;border:2px solid #c9d6de;width:100%"></label>
+      <div class="btns"><button id="onJoin">Entrar</button></div>
+    </div>
+    <div id="onHostBox" hidden>
+      <p style="margin-top:12px">Diz este código ao teu amigo:</p>
+      <div id="onCodeShow" style="font-size:48px;font-weight:800;letter-spacing:.25em;color:var(--red)"></div>
+      <p class="note" id="onRace"></p>
+    </div>
+    <p id="onStat" class="note" style="font-size:15px;font-weight:700"></p>
+    <div class="btns"><button id="onStart" hidden>Começar a corrida</button><button id="onBack" class="alt">Voltar</button></div>
   </div>
 </div>
 <div class="overlay" id="results" hidden>
@@ -4098,6 +4118,7 @@ function splashAt(pos,n=10){for(let i=0;i<n;i++){const s=spray[sprayI++%spray.le
 const NAMES=['Tu','Rita','Tomás','Inês'],COLS=['#ff4d3d','#ffcf33','#3ed17a','#a36bff'],VESTS=[0x1d4ed8,0x111827,0xffffff,0xf97316],LANES=[-45,-135,45,135];
 const views=NAMES.map((n,i)=>makeBoat(i?COLS[i]:$('optCol').value,VESTS[i],n));
 views[0].label.visible=false;
+views[1].labelOn=labelSprite('Amigo','#b8860b','#fff');views[1].labelOn.scale.multiplyScalar(0.5);views[1].labelOn.position.y=1.7;views[1].labelOn.visible=false;views[1].root.add(views[1].labelOn);
 views.forEach((v,i)=>{if(i<2){v.labelJ=labelSprite('J'+(i+1),i?'#b8860b':'#c0261b','#fff');v.labelJ.scale.multiplyScalar(0.5);v.labelJ.position.y=1.7;v.labelJ.visible=false;v.root.add(v.labelJ);}});
 const dots=views.map((v,i)=>{const d=document.createElement('div');d.className='dot'+(i?'':' me');d.style.background=i?COLS[i]:$('optCol').value;$('track').appendChild(d);return d;});
 let viewAll=false;
@@ -4124,7 +4145,7 @@ let aiInfo='';
 function aiPlan(){
   const lvl=TARGET[mode][diff]*0.95*CAL;   // tempo real (por 200 m) do adversário mais rápido no nível escolhido
   let fast=lvl;aiInfo='';
-  const form=$('optAdapt').checked&&diff>0&&!TWO?recentForm():null;
+  const form=$('optAdapt').checked&&diff>0&&!TWO&&!ONLINE?recentForm():null;
   if(form){
     // Normal: ao teu nível · Difícil: 2% melhor que a tua forma · Campeão: 4% melhor
     const want=form*8000/LEN*[1,1.0,0.98,0.96][diff];
@@ -4135,7 +4156,7 @@ function aiPlan(){
   return i=>{const skill=Math.max(0.96,Math.min(1.04,1+(Math.random()+Math.random()+Math.random()-1.5)*0.03)); // forma do dia
     return {rate:rateFor(fast*spreads[i-1]*skill),strat:STRATS[Math.floor(Math.random()*STRATS.length)],nz:0};};
 }
-let TWO=false,humans=[],camAs=[0,0];
+let TWO=false,ONLINE=false,humans=[],camAs=[0,0];
 let TYPE='pista',LEN=8000,boats=[],player,diff=1,mode='key',state='menu',raceT=0,count=0,shake=0,lastSide=0,lastStrokeT=-9,camA=0;
 function reset(){
   TYPE=$('optType').value;LEN=+$('optLen').value*PX_M;diff=+$('optDiff').value;
@@ -4146,9 +4167,13 @@ function reset(){
     ...(i?plan(i):{rate:0,strat:STRATS[1],nz:0}),kick:60,phase:Math.random(),side:1,st:{side:0,t:9},fin:null,v3:views[i]}));
   player=boats[0];raceT=0;lastSide=0;camA=player.a;
   humans=[boats[0]];
+  if(ONLINE){ // boats[0] = eu · boats[1] = o amigo (posição vem da rede) · 2 e 3 = adversários (comandados por quem criou a sala)
+    const r=boats[1];r.ai=false;r.net=true;r.name='Amigo';
+    if(!NET.host){[boats[0].lane,r.lane]=[LANES[1],LANES[0]];boats[0].x=cx(0)+boats[0].lane;r.x=cx(0)+r.lane;   // quem entra fica na pista 2
+      boats.slice(2).forEach((b,i)=>{b.net=true;if(NET.strats[i])b.strat={n:NET.strats[i],f:()=>1};});}}
   if(TWO){boats[0].name='Jogador 1';boats[1].ai=false;boats[1].name='Jogador 2';humans.push(boats[1]);}
   boats.forEach(b=>{b.ls=0;b.lt=-9;b.laneOut=0;b.laneBeep=-1;});
-  views.forEach((v,i)=>{if(i>0)v.label.visible=!TWO||i>1;if(v.labelJ)v.labelJ.visible=TWO;});
+  views.forEach((v,i)=>{if(i>0)v.label.visible=(!TWO&&!ONLINE)||i>1;if(v.labelJ)v.labelJ.visible=TWO;if(v.labelOn)v.labelOn.visible=ONLINE;});
 }
 function bladePos(b,side){va.set(side*1.0,-0.6,0);b.v3.paddle.localToWorld(va);va.y=0.05;return va.clone();}
 /* ================= SOM (sintetizado com Web Audio: sem ficheiros) ================= */
@@ -4402,6 +4427,94 @@ if(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()&&C
 if(navigator.bluetooth){$('bHr').onclick=connectHR;$('bErg').onclick=connectErg;}
 else{$('btNo').hidden=false;$('bHr').disabled=$('bErg').disabled=true;}
 
+/* ================= MULTIJOGADOR ONLINE (WebRTC ponto-a-ponto com PeerJS) =================
+   Quem cria a sala recebe um código de 5 letras; o amigo escreve-o e os dois aparelhos ligam-se diretamente.
+   O serviço público do PeerJS só serve para os aparelhos se encontrarem. Cada aparelho simula o seu barco e
+   envia a posição 15x por segundo; quem criou a sala simula também os adversários do computador. */
+const NET={peer:null,conn:null,host:false,on:false,lastSend:0,lastRecv:0,strats:[]};
+const PEER_OPTS=window.__PEER_OPTS||{};
+function onStat(t){$('onStat').textContent=t;}
+function netLib(){return window.Peer?Promise.resolve():loadScript('vendor/peerjs/peerjs.min.js');}
+function netCode(){const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789';return Array.from({length:5},()=>A[Math.floor(Math.random()*A.length)]).join('');}
+function netClose(){try{NET.conn&&NET.conn.close();}catch(e){}try{NET.peer&&NET.peer.destroy();}catch(e){}NET.conn=null;NET.peer=null;NET.on=false;}
+function netSend(m){if(NET.conn&&NET.conn.open)try{NET.conn.send(m);}catch(e){}}
+function netErr(e){const t=e&&e.type;
+  onStat(t==='peer-unavailable'?'Sala não encontrada. Confirma o código.':t==='unavailable-id'?'Esse código já está em uso. Tenta outra vez.':
+    t==='network'||t==='server-error'||t==='socket-error'||t==='socket-closed'?'Sem ligação ao serviço online. Confirma a internet.':
+    t==='browser-incompatible'?'Este aparelho não suporta jogo online.':'Não foi possível ligar ('+(t||e)+').');}
+async function netPrep(){$('onStart').hidden=true;$('onHostBox').hidden=true;
+  try{await netLib();}catch(e){onStat('Não consegui carregar o módulo online.');return false;}
+  if($('onCtl').value==='cam'&&!camOn&&!(await startCam())){onStat('Sem câmara: escolhe "Toques / teclado".');return false;}
+  netClose();return true;}
+async function netHost(){
+  if(!(await netPrep()))return;NET.host=true;const code=netCode();onStat('A criar a sala…');
+  const p=new Peer('pagaiacam-'+code,PEER_OPTS);NET.peer=p;
+  p.on('open',()=>{$('onCodeShow').textContent=code;$('onHostBox').hidden=false;
+    $('onRace').textContent=`Prova: ${$('optType').value==='fundo'?'Fundo':'Pista'} ${fmtD(+$('optLen').value)} · ${$('optDiff').selectedOptions[0].text}`;onStat('À espera do teu amigo…');});
+  p.on('connection',c=>{if(NET.conn&&NET.conn.open){c.close();return;}netBind(c);});
+  p.on('error',netErr);
+}
+async function netJoin(){
+  const code=$('onCode').value.trim().toUpperCase();if(code.length!==5){onStat('Escreve o código de 5 letras.');return;}
+  if(!(await netPrep()))return;NET.host=false;onStat('A ligar…');
+  const p=new Peer(undefined,PEER_OPTS);NET.peer=p;
+  p.on('open',()=>netBind(p.connect('pagaiacam-'+code,{reliable:true})));
+  p.on('error',netErr);
+}
+function netBind(c){
+  NET.conn=c;
+  c.on('open',()=>{NET.on=true;NET.lastRecv=performance.now();
+    if(NET.host){onStat('O teu amigo entrou! Carrega em "Começar a corrida".');$('onStart').hidden=false;}
+    else onStat('Ligado! À espera que o teu amigo comece a corrida…');});
+  c.on('data',netMsg);
+  c.on('close',netLost);c.on('error',netLost);
+}
+function netLost(){if(!NET.on)return;NET.on=false;
+  if(ONLINE&&(state==='race'||state==='count'||state==='finish')){boats[1].gone=true;showTip('O teu amigo desligou-se. A corrida continua.','#c0261b',4);}
+  else if(ONLINE&&state==='done')showResults();
+  else{onStat('A ligação perdeu-se.');$('onStart').hidden=true;}}
+function netStartRace(){   // só quem criou a sala: envia a prova e a partida
+  const cfg={t:'start',type:$('optType').value,len:$('optLen').value,diff:$('optDiff').value,lane:$('optLane').checked};
+  startRace($('onCtl').value,false,true);
+  cfg.strats=boats.slice(2).map(b=>b.strat.n);netSend(cfg);
+}
+const G=i=>NET.host||i>1?i:1-i;   // índice do barco no outro aparelho (eu ↔ amigo trocam)
+function netSendState(force){
+  const now=performance.now();
+  // sinal de vida: sem mensagens do amigo há mais de 5 s durante a corrida = desligou-se (fecho brusco da app, perda de rede)
+  if((state==='race'||state==='count')&&now-NET.lastRecv>5000){netLost();return;}
+  if(!force&&now-NET.lastSend<66)return;NET.lastSend=now;
+  const list=NET.host?[0,2,3]:[0];
+  netSend({t:'s',b:list.map(i=>{const b=boats[i];return [G(i),Math.round(b.x),Math.round(b.y),+b.a.toFixed(3),Math.round(b.v),b.st.side,+b.st.t.toFixed(2),b.fin,b.dsq?1:0,b.pen||0,b.port?1:0];})});
+}
+function netMsg(m){
+  if(!m||!m.t)return;
+  NET.lastRecv=performance.now();
+  if(m.t==='start'&&!NET.host){
+    $('optType').value=m.type;fillLens();laneOpt();$('optLen').value=m.len;$('optDiff').value=m.diff;$('optLane').checked=m.lane;
+    NET.strats=m.strats||[];$('menu').hidden=true;$('results').hidden=true;startRace($('onCtl').value,false,true);return;}
+  if(m.t==='again'&&NET.host){if(state==='done')netStartRace();return;}
+  if(m.t==='bye'){netLost();return;}
+  if(m.t==='s'&&ONLINE){
+    for(const [gi,x,y,a,v,side,stt,fin,dsq,pen,port] of m.b){
+      const i=NET.host?gi:(gi<2?1-gi:gi),b=boats[i];if(!b||!b.net)continue;
+      const first=b.ny==null;b.nx=x;b.ny=y;b.na=a;b.nv=v;if(first){b.x=x;b.y=y;b.a=a;}
+      if(stt<b.st.t||side!==b.st.side)b.st={side,t:stt};
+      const finChanged=fin!=null&&b.fin==null;
+      b.fin=fin;b.dsq=!!dsq;b.pen=pen;b.port=port?(b.port||{v:150}):null;
+      if(finChanged&&state==='done')showResults();
+    }
+  }
+}
+addEventListener('pagehide',()=>{if(NET.on)netSend({t:'bye'});});
+$('bOnline').onclick=()=>{SFX.resume();$('menu').hidden=true;$('online').hidden=false;$('onJoinBox').hidden=true;$('onHostBox').hidden=true;$('onStart').hidden=true;onStat('');};
+$('onHost').onclick=netHost;
+$('onJoinBtn').onclick=()=>{$('onJoinBox').hidden=false;$('onHostBox').hidden=true;$('onCode').focus();};
+$('onJoin').onclick=netJoin;
+$('onCode').addEventListener('keydown',e=>{if(e.key==='Enter')netJoin();});
+$('onStart').onclick=()=>{if(NET.on)netStartRace();};
+$('onBack').onclick=()=>{netClose();$('online').hidden=true;$('menu').hidden=false;};
+
 /* ================= DADOS DO TREINO ================= */
 let sess=null;
 function liveMetrics(){
@@ -4436,7 +4549,7 @@ function chartSVG(parts){
     parts.map((v,i)=>`<circle cx="${X(i)}" cy="${Y(v)}" r="4" fill="#ff4d3d"/>`).join('')+
     `<text x="${m.l}" y="${H-6}">Partida</text><text x="${W-m.r}" y="${H-6}" text-anchor="end">Meta</text></svg>`;
 }
-function showTraining(pos){
+function showTraining(pos,noHist){
   const box=$('rTrain'),sm=sess&&summary();
   $('results').firstElementChild.classList.toggle('wide',!!sm);
   if(!sm){box.innerHTML='';return;}
@@ -4455,7 +4568,7 @@ function showTraining(pos){
       '<div class="zleg">'+sm.hr.zones.map((z,i)=>`<span><i style="background:${ZCOL[i]}"></i>Z${i+1} ${Math.round(z/tot*100)}%</span>`).join('')+'</div>';}
   // histórico
   let hist=[];try{hist=JSON.parse(localStorage.getItem('pagaia-treinos')||'[]');}catch(e){}
-  hist.unshift({d:new Date().toISOString(),prova:TYPE,dist:LEN/PX_M,t:sm.T,pos,cad:Math.round(sm.cad),fc:sm.hr?Math.round(sm.hr.avg):null,w:sm.erg?Math.round(sm.erg.w):null,left:sm.left,rot:sm.rot==null?null:Math.round(sm.rot),modo:mode});
+  if(!noHist)hist.unshift({d:new Date().toISOString(),prova:TYPE,dist:LEN/PX_M,t:sm.T,pos,cad:Math.round(sm.cad),fc:sm.hr?Math.round(sm.hr.avg):null,w:sm.erg?Math.round(sm.erg.w):null,left:sm.left,rot:sm.rot==null?null:Math.round(sm.rot),modo:mode});
   hist=hist.slice(0,30);try{localStorage.setItem('pagaia-treinos',JSON.stringify(hist));}catch(e){}
   html+='<h3>Últimos treinos</h3><div style="overflow-x:auto"><table class="hist">'+hist.slice(0,5).map(h=>
     `<tr><td>${new Date(h.d).toLocaleDateString('pt-PT')}</td><td>${h.prova==='fundo'?'Fundo':'Pista'} ${fmtD(h.dist)}</td><td>${fmtT(h.t)}</td><td>${h.cad}/min</td><td>${h.fc?h.fc+' bpm':''}</td><td>${h.w?h.w+' W':''}</td><td>${h.pos==='DSQ'?'DSQ':h.pos+'º'}</td></tr>`).join('')+'</table></div>'+
@@ -4478,8 +4591,8 @@ async function startCam(){
 
 /* ================= CICLO ================= */
 let lastN=0,crowdT=0,keys1=null;
-function startRace(m,two){
-  TWO=!!two;
+function startRace(m,two,online){
+  TWO=!!two;ONLINE=!!online;
   lastN=0;SFX.resume();SFX.water(true);SFX.crowd(0);
   mode=m;reset();$('menu').hidden=true;$('results').hidden=true;$('hud').hidden=false;
   $('camBox').hidden=mode!=='cam';$('keys').hidden=mode!=='key';
@@ -4490,7 +4603,8 @@ function startRace(m,two){
   $('keys').textContent=TWO?keys2():keys1;
   if(TWO){$('hud').hidden=true;$('bView').hidden=true;layout2();camAs=[humans[0].a,humans[1].a];}
   ['h20','h21','split'].forEach(id=>$(id).hidden=!TWO);
-  paused=false;$('pause').hidden=true;$('bPause').hidden=false;
+  paused=false;$('pause').hidden=true;$('bPause').hidden=ONLINE;   // online não há pausa (a corrida é ao mesmo tempo nos dois aparelhos)
+  if(ONLINE){$('online').hidden=true;$('bView').hidden=false;}
 }
 /* --- colisões entre barcos ---
    Cada barco é uma "cápsula": o eixo proa-popa (5,2 m) com a largura do casco à volta.
@@ -4508,7 +4622,7 @@ function boatAxis(b){const sx=Math.sin(b.a)*BOAT_HALF,sy=Math.cos(b.a)*BOAT_HALF
 function boatHits(dt){
   for(let i=0;i<boats.length;i++)for(let j=i+1;j<boats.length;j++){
     const A=boats[i],B=boats[j];
-    if(A.port||B.port)continue;
+    if(A.port||B.port||(A.net&&B.net))continue;
     if(Math.abs(A.y-B.y)>2*BOAT_HALF+2*BOAT_R||Math.abs(A.x-B.x)>2*BOAT_HALF)continue;
     const [px,py,qx,qy]=segClosest(...boatAxis(A),...boatAxis(B));
     let nx=px-qx,ny=py-qy,d=Math.hypot(nx,ny);
@@ -4516,7 +4630,8 @@ function boatHits(dt){
     if(d<1e-3){nx=A.x<B.x?-1:1;ny=0;d=1;}          // em cima um do outro: separa para os lados
     nx/=d;ny/=d;
     const k=(2*BOAT_R-d)/2+0.5;
-    A.x+=nx*k;A.y+=ny*k;B.x-=nx*k;B.y-=ny*k;
+    const ka=B.net?2*k:A.net?0:k,kb=A.net?2*k:B.net?0:k;   // um barco da rede não é empurrado aqui (o dono dele trata disso)
+    A.x+=nx*ka;A.y+=ny*ka;B.x-=nx*kb;B.y-=ny*kb;
     // perdem velocidade enquanto se tocam e viram um pouco para longe um do outro
     A.v*=Math.pow(0.25,dt);B.v*=Math.pow(0.25,dt);
     const side=Math.sign(nx)||1;A.a+=side*dt*0.8;B.a-=side*dt*0.8;
@@ -4535,11 +4650,17 @@ function update(dt,time){
   if(state==='count'){count-=dt;const n=Math.ceil(count);$('big').hidden=false;$('big').textContent=n>0?n:'JÁ!';
     if(n!==lastN&&n>0){lastN=n;SFX.beep();}
     if(count<=0){state='race';SFX.go();setTimeout(()=>{$('big').hidden=true},600);}}
-  const racing=state==='race'||state==='finish';
+  // online: quem criou a sala continua a simular os adversários até o amigo também chegar
+  const hostKeep=ONLINE&&NET.host&&NET.on&&state==='done'&&boats[1].fin==null&&!boats[1].dsq&&!boats[1].gone;
+  const racing=state==='race'||state==='finish'||hostKeep;
   if(racing)raceT+=dt;
   const leadY=Math.max(...humans.map(h=>h.y));
   const pfx=b=>TWO?b.name+': ':'';
   for(const b of boats){
+    if(b.net){   // barco que vem da rede: segue suavemente a última posição recebida (e prevê o movimento entre mensagens)
+      if(b.ny!=null){if(racing&&!b.fin&&!b.port){b.ny+=(b.nv*Math.cos(b.na)+15)*dt;b.nx+=b.nv*Math.sin(b.na)*dt;}
+        const k=Math.min(1,dt*8);b.x+=(b.nx-b.x)*k;b.y+=(b.ny-b.y)*k;b.a+=(b.na-b.a)*k;b.v=b.nv;}
+      b.st.t+=dt;continue;}
     if(racing&&!b.fin){
       // entrada na portagem: o barco sai da água no pontão
       const pNext=ports[b.portIdx||0];
@@ -4616,7 +4737,7 @@ function update(dt,time){
     }
     $('laneWarn').hidden=!warn;if(warn)$('laneWarn').innerHTML=warn;
   }
-  if(state==='race'&&humans.every(h=>h.fin!=null||h.dsq)){state='finish';$('laneWarn').hidden=true;if(humans.some(h=>h.fin!=null)){SFX.finish();SFX.crowd(1);}setTimeout(showResults,1800);}
+  if(state==='race'&&humans.every(h=>h.fin!=null||h.dsq)){if(ONLINE)netSendState(true);state='finish';$('laneWarn').hidden=true;if(humans.some(h=>h.fin!=null)){SFX.finish();SFX.crowd(1);}setTimeout(showResults,1800);}
   // público: cresce nos últimos 300 m das provas de pista
   if(state==='race'&&TYPE==='pista'&&(crowdT-=dt)<=0){crowdT=0.5;const left=(LEN-leadY)/PX_M;SFX.crowd(left<300?Math.min(1,(300-left)/300)*0.8+0.1:0.05);}
   for(const s of spray)if(s.l>0){s.l-=dt;s.v.y-=9*dt;s.m.position.addScaledVector(s.v,dt);if(s.l<=0||s.m.position.y<-0.1){s.m.visible=false;s.l=0;}}
@@ -4671,6 +4792,14 @@ function showResults(){
   state='done';SFX.water(false);setTimeout(()=>SFX.crowd(0),2500);
   const est=b=>b.fin??raceT+(b.pen||0)+(LEN-b.y)/Math.max(60,b.v+15);
   const order=[...boats].sort((a,b)=>(a.dsq?1:0)-(b.dsq?1:0)||est(a)-est(b)),pos=order.indexOf(player)+1;
+  if(ONLINE){const me=boats[0],fr=boats[1],done=fr.fin!=null||fr.dsq||fr.gone;
+    $('rTitle').textContent=me.dsq?'Desclassificado':!done?'Chegaste! À espera do teu amigo…':(fr.dsq||fr.gone||order.indexOf(me)<order.indexOf(fr))?'Ganhaste ao teu amigo!':'O teu amigo ganhou';
+    $('rTable').innerHTML=order.map((x,i)=>`<tr class="${x===me?'me':''}"><td>${x.dsq?'DSQ':(i+1)+'º'} ${x.name}${x.pen?` <small style="color:#c0261b">(+${x.pen} s boias)</small>`:''}</td><td>${x.dsq?'saiu da pista':x.gone?'desligou-se':x.fin==null&&x===fr&&!done?'a remar…':fmtT(est(x))}</td></tr>`).join('');
+    $('rNote').textContent='Corrida online: não conta para os recordes.';
+    if(!sess.shown){sess.shown=true;const S0=ps[0];if(S0.curRec){S0.curRec.amp=Math.round(S0.peakAmp);S0.curRec.rot=Math.round(S0.peakRot);S0.curRec=null;}showTraining(me.dsq?'DSQ':pos,true);}
+    $('bAgain').textContent=NET.on?'Correr outra vez (os dois)':'Correr outra vez';
+    ['hud','camBox','bView','track','bPause','tip','laneWarn'].forEach(id=>$(id).hidden=true);setView(false);$('results').hidden=false;return;}
+  $('bAgain').textContent='Correr outra vez';
   if(TWO){const [a,b]=humans,w=order.find(x=>!x.dsq);
     $('rTitle').textContent=a.dsq&&b.dsq?'Os dois desclassificados':w&&!w.ai?w.name+' ganhou!':(order.indexOf(a)<order.indexOf(b)?a.name:b.name)+' ficou à frente';
     $('rTable').innerHTML=order.map((x,i)=>`<tr class="${humans.includes(x)?'me':''}"><td>${x.dsq?'DSQ':(i+1)+'º'} ${x.name}${x.pen?` <small style="color:#c0261b">(+${x.pen} s boias)</small>`:''}</td><td>${x.dsq?'saiu da pista':fmtT(est(x))}</td></tr>`).join('');
@@ -4707,12 +4836,12 @@ function render2(){
   }
   renderer.setScissorTest(false);
 }
-function loop(now){const dt=Math.min(0.05,(now-last)/1000);last=now;camFrame(now);if(!paused)update(dt,now/1000);render2();requestAnimationFrame(loop);}
+function loop(now){const dt=Math.min(0.05,(now-last)/1000);last=now;camFrame(now);if(!paused)update(dt,now/1000);if(ONLINE&&NET.on&&state!=='menu')netSendState();render2();requestAnimationFrame(loop);}
 requestAnimationFrame(loop);
 
 /* ================= CONTROLOS ================= */
 addEventListener('keydown',e=>{const k=e.key.toLowerCase();
-  if(k==='p'||k==='escape'){if(paused)setPause(false);else setPause(true);return;}
+  if(k==='p'||k==='escape'){if(ONLINE)return;if(paused)setPause(false);else setPause(true);return;}
   if(paused)return;
  if(TWO){if(k==='a')stroke(-1,null,humans[0]);if(k==='d')stroke(1,null,humans[0]);if(k==='arrowleft')stroke(-1,null,humans[1]);if(k==='arrowright')stroke(1,null,humans[1]);return;}
  if(k==='arrowleft'||k==='a')stroke(-1);if(k==='arrowright'||k==='d')stroke(1);if(k==='v'&&state!=='menu'&&state!=='done')setView(!viewAll);});
@@ -4739,13 +4868,15 @@ $('bErgPlay').onclick=()=>{mode='erg';TWO=false;restartRace();};
 $('b2Key').onclick=()=>startRace('key',true);
 $('b2Cam').onclick=async()=>{$('msg').textContent='';if(camOn||await startCam())startRace('cam',true);};
 if(matchMedia('(pointer:coarse)').matches){$('bKey').textContent='Jogar com toques';$('keys').textContent='Toca no lado esquerdo ou direito do ecrã para remar';}
-function restartRace(){if(mode==='erg')bt.ergStrokes=-1;startRace(mode,TWO);}
-function goMenu(){SFX.water(false);SFX.crowd(0);paused=false;['results','pause','camBox','keys','hud','bView','track','laneWarn','big','bPause','tip','h20','h21','split'].forEach(id=>$(id).hidden=true);setView(false);TWO=false;state='menu';reset();$('menu').hidden=false;showBest();}
-$('bAgain').onclick=restartRace;
+function restartRace(){if(mode==='erg')bt.ergStrokes=-1;startRace(mode,TWO,ONLINE);}
+function goMenu(){if(ONLINE){netSend({t:'bye'});netClose();ONLINE=false;}SFX.water(false);SFX.crowd(0);paused=false;['results','pause','camBox','keys','hud','bView','track','laneWarn','big','bPause','tip','h20','h21','split'].forEach(id=>$(id).hidden=true);setView(false);TWO=false;state='menu';reset();$('menu').hidden=false;showBest();}
+$('bAgain').onclick=()=>{if(!ONLINE)return restartRace();
+  if(!NET.on){ONLINE=false;return restartRace();}
+  if(NET.host)netStartRace();else{netSend({t:'again'});$('bAgain').textContent='À espera do teu amigo…';}};
 $('bMenu').onclick=goMenu;
 /* --- pausa --- */
 let paused=false;
-const canPause=()=>state==='count'||state==='race';
+const canPause=()=>!ONLINE&&(state==='count'||state==='race');
 function setPause(on){
   if(on&&!canPause())return;
   paused=on;$('pause').hidden=!on;$('bPause').hidden=on;SFX.pause(on);

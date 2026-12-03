@@ -59,6 +59,14 @@ Botões *2 jogadores · teclado/toques* e *2 jogadores · câmara* no menu. Ecr�
 - **Toques:** cada jogador toca na sua metade do ecrã
 - **Câmara:** dois atletas lado a lado (o da esquerda é o J1); precisa da deteção avançada (site ou app)
 
+## Jogo online (cada um no seu telemóvel)
+
+Menu › *Jogar online*. Um cria a sala e recebe um código de 5 letras; o outro escreve o código em *Entrar numa sala*. Quem cria a sala escolhe a prova, a distância e o nível; cada um escolhe o seu controlo (toques/teclado ou câmara).
+- Ligação direta entre os aparelhos (WebRTC, biblioteca [PeerJS](https://peerjs.com), licença MIT, em `vendor/peerjs/`). O serviço público do PeerJS só serve para os aparelhos se encontrarem.
+- Cada aparelho simula o seu barco e envia a posição 15x por segundo; quem criou a sala comanda os adversários do computador.
+- Funciona entre site, Android, iPhone e Windows. Algumas redes (empresas, escolas, certas redes móveis) bloqueiam ligações diretas.
+- Sem pausa (a corrida é ao mesmo tempo nos dois) e sem recordes.
+
 ## Som
 
 Remadas, água, contagem de partida, público na meta, choques e avisos — sintetizados no próprio jogo (sem ficheiros de som). Pode ser desligado no menu ou na pausa.
