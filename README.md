@@ -1,6 +1,15 @@
-# Pagaia Cam 3D
+# 🛶 Pagaia Cam 3D
 
-Corrida de kayak em 3D controlada pelo corpo: a câmara do computador vê as tuas remadas e o atleta repete-as no rio.
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+![Plataformas](https://img.shields.io/badge/plataformas-Web%20%7C%20Windows%20%7C%20Android%20%7C%20iOS-blue)
+![Contribuições bem-vindas](https://img.shields.io/badge/contribui%C3%A7%C3%B5es-bem--vindas-orange)
+
+> ▶️ **Jogar já no browser / Play now in your browser:** https://molduras-e-companhia.github.io/pagaia-cam/
+
+**PT** · Corrida de kayak em 3D controlada pelo corpo: a câmara do computador vê as tuas remadas e o atleta repete-as no rio. Criado por um atleta federado de canoagem do Clube Naval de Sesimbra.
+**EN** · A 3D kayak race you control with your body: your webcam tracks your paddle strokes and the athlete on screen copies them. [English summary below ↓](#-english)
+
+[Contribuir / Contributing](CONTRIBUTING.md) · [Licença / License](LICENSE)
 
 ## Como jogar
 
@@ -119,3 +128,30 @@ A app sai em `mobile/android/app/build/outputs/apk/release/`. Para ser assinada 
 ## Créditos
 
 Motor 3D: [three.js](https://threejs.org) r128 (licença MIT).
+
+---
+
+## 🇬🇧 English
+
+Built by a competitive sprint kayaker from Clube Naval de Sesimbra (Portugal) to train and play at home with nothing but a webcam and a broomstick.
+
+**How to play:** stand 1.5–2 m from the camera with your upper body in view, hold a broomstick like a paddle and paddle left and right, alternating. No camera? Use ← / → (or A / D) or tap the sides of the screen. Press **V** for a top view of all boats.
+
+**Features**
+- 🏁 **Sprint track:** 200 / 500 / 1000 m with lane buoys and optional disqualification
+- 🌊 **River marathon:** 2 / 4 / 6 km with bends, rocks, mandatory buoys and portages
+- 📈 **Training mode:** MediaPipe Pose measures stroke rate, left/right balance and trunk rotation; end-of-race report, history and CSV export
+- ❤️ **Bluetooth sensors:** heart-rate straps, Garmin watches and Concept2 RowErg (real speed drives the boat) on Chrome/Edge and the Windows app
+- 👥 **Multiplayer:** local split-screen and online play with a room code (WebRTC via PeerJS)
+- ⚙️ **Options:** adaptive AI difficulty, kayak colours, custom `.glb` models, camera sensitivity, synthesized sound
+
+**Platforms:** browser (installable PWA) · Windows (Electron) · Android · iOS (Capacitor).
+
+## 🤝 Contribuir / Contributing
+
+Contribuições são muito bem-vindas, mesmo pequenas! / All contributions are welcome, even small ones!
+Vê as issues [`good first issue`](https://github.com/molduras-e-companhia/pagaia-cam/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) e lê o [CONTRIBUTING.md](CONTRIBUTING.md). Issues and PRs can be in Portuguese or English.
+
+## 📜 Licença / License
+
+[MIT](LICENSE) © 2026 Bernardo Almeida. Os componentes de terceiros mantêm as suas licenças / Third-party components keep their own licenses.
