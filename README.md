@@ -29,7 +29,7 @@ Tecla **V** (ou botão *Ver adversários*): vista de cima com todos os barcos.
 
 **Regra da pista:** se o centro do teu barco passar a linha de boias da tua pista, aparece um aviso com contagem; ao fim de **3 segundos fora** és **desclassificado (DSQ)**. Pode ser desligada no menu. Os barcos também chocam entre si: bater nos outros custa tempo.
 
-| **Fundo** | 2 km, 4 km, 6 km | Rio com curvas e pedras, placas a cada 500 m |
+| **Fundo** | 2 km, 4 km, 6 km | Rio com curvas e pedras, placas a cada 500 m, **boias de passagem obrigatória** (lado errado = +10 s) e **portagens** (1, 2 ou 3): sais da água e corres com o barco à cabeça à volta de uma barragem — cada toque/remada é uma passada |
 
 ## Modo treino (deteção do corpo)
 
@@ -52,6 +52,17 @@ Menu › *Sensores Bluetooth*. Funciona no **Chrome/Edge (PC ou Android)** e no 
 
 O CSV exportado inclui FC, potência e cadência do PM5 em cada remada.
 
+## Modo de 2 jogadores
+
+Botões *2 jogadores · teclado/toques* e *2 jogadores · câmara* no menu. Ecrã dividido (lado a lado na horizontal, um em cima do outro na vertical), uma câmara por jogador.
+- **Teclado:** Jogador 1 com A / D, Jogador 2 com ← / →
+- **Toques:** cada jogador toca na sua metade do ecrã
+- **Câmara:** dois atletas lado a lado (o da esquerda é o J1); precisa da deteção avançada (site ou app)
+
+## Som
+
+Remadas, água, contagem de partida, público na meta, choques e avisos — sintetizados no próprio jogo (sem ficheiros de som). Pode ser desligado no menu ou na pausa.
+
 ## Opções
 
 - Prova e distância (ver acima)
@@ -68,10 +79,12 @@ O CSV exportado inclui FC, potência e cadência do PM5 em cada remada.
 | `index.html` | O jogo completo (o motor 3D Three.js vem incluído, funciona sem internet) |
 | `pagaia-2d.html` | A primeira versão, em 2D vista de cima |
 | `desktop/` | O necessário para criar o `.exe` para Windows (Electron) |
-| `download/` | O `.exe` (Windows) e o `.apk` (Android) prontos a descarregar |
+| `download/` | O `.exe` (Windows), o `.apk` (Android) e o `.aab` (para a Google Play) |
 | `mobile/` | Projeto das apps Android e iPhone (Capacitor), com Bluetooth nativo |
 | `manifest.json`, `sw.js`, `icon-*.png` | O que torna o jogo instalável no telemóvel |
 | `vendor/mediapipe/` | Deteção do corpo (MediaPipe, licença Apache-2.0) |
+| `privacy.html` | Política de privacidade (para as lojas) |
+| `store/` | Textos, imagens e guia para publicar na Google Play e na App Store |
 
 ## Criar o `.exe` de novo
 
